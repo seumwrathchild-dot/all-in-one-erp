@@ -1,0 +1,15 @@
+# Secrets & local runtime data
+portal/.env
+portal/data/
+portal/node_modules/
+portal/__pycache__/
+*.pyc
+*.log
+*.dpapi
+.secret.key
+
+# Contact sheets & personal/working spreadsheets
+*.csv
+*.xlsx
+!Launching_Date_ IT_Product_based on first sales date-Final Data.xlsx
+!Release date_computer product.xlsx
