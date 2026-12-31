@@ -174,16 +174,33 @@ function transformIt() {
 
 function syncProductQuality({ download = true } = {}) {
   fs.mkdirSync(RAW_DIR, { recursive: true });
+  let downloadedFromDrive = false;
+  let usedLocalCache = false;
+  let warning = "";
   if (download) {
-    downloadFromDrive(CELLPHONE_FILE_ID, CELLPHONE_RAW);
-    downloadFromDrive(IT_FILE_ID, IT_RAW);
+    try {
+      downloadFromDrive(CELLPHONE_FILE_ID, CELLPHONE_RAW);
+      downloadFromDrive(IT_FILE_ID, IT_RAW);
+      downloadedFromDrive = true;
+    } catch (err) {
+      if (fs.existsSync(CELLPHONE_RAW) && fs.existsSync(IT_RAW)) {
+        usedLocalCache = true;
+        warning = "gdrive CLI not available in system PATH — refreshed from local snapshot cache";
+      } else {
+        throw err;
+      }
+    }
+  } else {
+    usedLocalCache = true;
   }
   const cellphone = transformCellphone();
   const it = transformIt();
   return {
     ok: true,
     syncedAt: new Date().toISOString(),
-    downloadedFromDrive: download,
+    downloadedFromDrive,
+    usedLocalCache,
+    ...(warning ? { warning } : {}),
     cellphone,
     it,
   };

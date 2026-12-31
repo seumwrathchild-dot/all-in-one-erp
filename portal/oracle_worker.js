@@ -2,6 +2,7 @@ const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptOracleCredentialInMemory } = require("./credentials");
+const { logWork } = require("./work_log");
 
 const ORACLE_LOGIN_URL = "http://apps1.waltonbd.com:8000/OA_HTML/AppsLocalLogin.jsp";
 const DATA_DIR = path.join(__dirname, "data");
@@ -27,6 +28,8 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
     const page = await context.newPage();
     page.setDefaultTimeout(25000);
 
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    logWork("ORACLE", "info", "Authenticating @ apps1.waltonbd.com...");
     await page.goto(ORACLE_LOGIN_URL, { waitUntil: "domcontentloaded" });
 
     // Fill login form if present
@@ -51,6 +54,7 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
     if (!bodyText.includes(creds.username)) {
       throw new Error(`Could not verify Oracle login as ${creds.username}.`);
     }
+    logWork("ORACLE", "ok", `Authenticated as ${creds.username} · opening worklist...`);
 
     // Find Workflow Notifications bell link & navigate to Open Notifications worklist
     const bell = page.locator('#SNTF, a[title*="Notification"], a[aria-label*="Notification"], img[alt*="Notification"]').first();
@@ -94,6 +98,8 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
     });
 
     const queueMap = new Map(queue.map((q) => [String(q.ntfId || q.oracleId), q]));
+    logWork("ORACLE", "info", `Found ${links.length} Oracle notification(s) · ${queue.length} queued`);
+    let qi = 0;
 
     for (const row of links) {
       const qItem = queueMap.get(String(row.ntfId)) || null;
@@ -114,13 +120,17 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
       };
 
       if (qItem) {
+        qi++;
+        const qPct = pctOf(qi, queue.length);
+        const actionLabel = String(qItem.action || "Approve").trim();
+        logWork("ORACLE", dryRun ? "info" : "write", `[${qi}/${queue.length} · ${qPct}%] PR/Ntf #${itemSummary.oracleId} → ${actionLabel}${dryRun ? " [DRY RUN]" : ""}...`);
         await page.goto(row.href, { waitUntil: "domcontentloaded" });
         await page.waitForTimeout(800);
-        const actionLabel = String(qItem.action || "Approve").trim();
         const isApprove = /^approve$/i.test(actionLabel);
         const isReject = /^reject$/i.test(actionLabel);
 
         if (!isApprove && !isReject) {
+          logWork("ORACLE", "warn", `[${qi}/${queue.length} · ${qPct}%] PR/Ntf #${itemSummary.oracleId} → BLOCKED (${actionLabel})`);
           results.push({
             ntfId: row.ntfId,
             oracleId: itemSummary.oracleId,
@@ -133,6 +143,7 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
           const actionBtn = page.getByRole("button", { name: new RegExp(`^${btnName}$`, "i") }).first();
           const hasBtn = await actionBtn.isVisible({ timeout: 4000 }).catch(() => false);
           if (!hasBtn) {
+            logWork("ORACLE", "warn", `[${qi}/${queue.length} · ${qPct}%] PR/Ntf #${itemSummary.oracleId} → BLOCKED (button missing)`);
             results.push({
               ntfId: row.ntfId,
               oracleId: itemSummary.oracleId,
@@ -141,6 +152,7 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
               message: `Exact "${btnName}" button not visible on this notification.`,
             });
           } else if (dryRun) {
+            logWork("ORACLE", "ok", `[${qi}/${queue.length} · ${qPct}%] PR/Ntf #${itemSummary.oracleId} → DRY RUN READY (${btnName})`);
             results.push({
               ntfId: row.ntfId,
               oracleId: itemSummary.oracleId,
@@ -156,6 +168,7 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
             ]);
             await page.waitForTimeout(1500);
             itemSummary.status = isApprove ? "approved" : "rejected";
+            logWork("ORACLE", "ok", `[${qi}/${queue.length} · ${qPct}%] PR/Ntf #${itemSummary.oracleId} → ${btnName.toUpperCase()} submitted`);
             results.push({
               ntfId: row.ntfId,
               oracleId: itemSummary.oracleId,
@@ -201,6 +214,7 @@ async function runOracleSync({ queue = [], dryRun = true, headless = true } = {}
     };
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(ORACLE_SNAPSHOT, JSON.stringify(snapshot, null, 2), "utf8");
+    logWork("ORACLE", "ok", `Oracle sync complete · ${mergedItems.length} pending · ${results.length}/${queue.length} queued processed`);
 
     return {
       ok: true,

@@ -57,12 +57,37 @@ function mimeToExt(mime) {
 
 function extractMediaInfo(msg, entryId) {
   const m = unwrapMessage(msg?.message);
-  if (!m) return { mediaUrl: "", thumbUrl: "", mediaDownload: null };
-  const mediaObj = m.imageMessage || m.stickerMessage || m.videoMessage;
-  if (!mediaObj) return { mediaUrl: "", thumbUrl: "", mediaDownload: null };
-
+  if (!m) return { mediaUrl: "", thumbUrl: "", fileUrl: "", fileName: "", fileSize: 0, mediaDownload: null };
   const safeId = safeMediaId(entryId);
-  if (!safeId) return { mediaUrl: "", thumbUrl: "", mediaDownload: null };
+  if (!safeId) return { mediaUrl: "", thumbUrl: "", fileUrl: "", fileName: "", fileSize: 0, mediaDownload: null };
+
+  // Handle documents (Excel, PDF, Word, etc.)
+  if (m.documentMessage) {
+    const doc = m.documentMessage;
+    const fileName = String(doc.fileName || doc.title || "document").trim();
+    const mimetype = String(doc.mimetype || "application/octet-stream").trim();
+    const fileSize = Number(doc.fileLength) || 0;
+    let fileUrl = "";
+    let mediaDownload = null;
+    if (doc.mediaKey && (doc.directPath || doc.url)) {
+      const keyBuf = toBuf(doc.mediaKey);
+      if (keyBuf && keyBuf.length > 0) {
+        mediaDownload = {
+          mediaType: "document",
+          mimetype,
+          fileName,
+          url: doc.url || "",
+          directPath: doc.directPath || "",
+          mediaKey: keyBuf.toString("base64"),
+        };
+        fileUrl = `/api/others/wp/media/${safeId}`;
+      }
+    }
+    return { mediaUrl: "", thumbUrl: "", fileUrl, fileName, fileSize, mediaDownload };
+  }
+
+  const mediaObj = m.imageMessage || m.stickerMessage || m.videoMessage;
+  if (!mediaObj) return { mediaUrl: "", thumbUrl: "", fileUrl: "", fileName: "", fileSize: 0, mediaDownload: null };
 
   let thumbUrl = "";
   const thumbBuf = toBuf(mediaObj.jpegThumbnail);
@@ -91,7 +116,7 @@ function extractMediaInfo(msg, entryId) {
       mediaUrl = `/api/others/wp/media/${safeId}`;
     }
   }
-  return { mediaUrl: mediaUrl || thumbUrl, thumbUrl, mediaDownload };
+  return { mediaUrl: mediaUrl || thumbUrl, thumbUrl, fileUrl: "", fileName: "", fileSize: 0, mediaDownload };
 }
 
 async function resolveAndGetMediaFile(rawId) {
@@ -101,17 +126,12 @@ async function resolveAndGetMediaFile(rawId) {
 
   if (base.endsWith("_thumb.jpg")) {
     const thumbPath = path.join(MEDIA_DIR, base);
-    if (fs.existsSync(thumbPath)) return { filePath: thumbPath, mime: "image/jpeg" };
+    if (fs.existsSync(thumbPath)) return { filePath: thumbPath, mime: "image/jpeg", isDocument: false };
     return null;
   }
 
-  const safeId = safeMediaId(base.replace(/\.(jpg|jpeg|png|webp)$/i, ""));
+  const safeId = safeMediaId(base.replace(/\.(jpg|jpeg|png|webp|doc)$/i, ""));
   if (!safeId) return null;
-
-  for (const [ext, mime] of [["jpg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"]]) {
-    const p = path.join(MEDIA_DIR, `${safeId}.${ext}`);
-    if (fs.existsSync(p)) return { filePath: p, mime };
-  }
 
   // Locate compact mediaDownload metadata in store.chats or store.mentions
   let md = null;
@@ -125,9 +145,21 @@ async function resolveAndGetMediaFile(rawId) {
     if (mHit) md = mHit.mediaDownload;
   }
 
+  if (md?.mediaType === "document") {
+    const docPath = path.join(MEDIA_DIR, `${safeId}.doc`);
+    if (fs.existsSync(docPath)) {
+      return { filePath: docPath, mime: md.mimetype || "application/octet-stream", fileName: md.fileName || "document", isDocument: true };
+    }
+  } else {
+    for (const [ext, mime] of [["jpg", "image/jpeg"], ["png", "image/png"], ["webp", "image/webp"]]) {
+      const p = path.join(MEDIA_DIR, `${safeId}.${ext}`);
+      if (fs.existsSync(p)) return { filePath: p, mime, isDocument: false };
+    }
+  }
+
   const fallbackThumb = path.join(MEDIA_DIR, `${safeId}_thumb.jpg`);
   if (!md) {
-    if (fs.existsSync(fallbackThumb)) return { filePath: fallbackThumb, mime: "image/jpeg" };
+    if (fs.existsSync(fallbackThumb)) return { filePath: fallbackThumb, mime: "image/jpeg", isDocument: false };
     return null;
   }
 
@@ -144,14 +176,19 @@ async function resolveAndGetMediaFile(rawId) {
     for await (const chunk of stream) chunks.push(chunk);
     const buf = Buffer.concat(chunks);
     if (buf.length > 0) {
+      if (md.mediaType === "document") {
+        const outPath = path.join(MEDIA_DIR, `${safeId}.doc`);
+        fs.writeFileSync(outPath, buf);
+        return { filePath: outPath, mime: md.mimetype || "application/octet-stream", fileName: md.fileName || "document", isDocument: true };
+      }
       const ext = mimeToExt(md.mimetype);
       const outPath = path.join(MEDIA_DIR, `${safeId}.${ext}`);
       fs.writeFileSync(outPath, buf);
-      return { filePath: outPath, mime: md.mimetype || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg") };
+      return { filePath: outPath, mime: md.mimetype || (ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg"), isDocument: false };
     }
   } catch {}
 
-  if (fs.existsSync(fallbackThumb)) return { filePath: fallbackThumb, mime: "image/jpeg" };
+  if (fs.existsSync(fallbackThumb)) return { filePath: fallbackThumb, mime: "image/jpeg", isDocument: false };
   return null;
 }
 
@@ -180,12 +217,37 @@ function loadStore() {
         chats: parsed.chats || {},
         groupNames: parsed.groupNames || {},
         contactNames: parsed.contactNames || {},
+        lidToPhone: parsed.lidToPhone || {},
+        phoneToLid: parsed.phoneToLid || {},
         mentions: Array.isArray(parsed.mentions) ? parsed.mentions : [],
         updatedAt: parsed.updatedAt || null,
       };
     } catch {}
   }
-  return { chats: {}, groupNames: {}, contactNames: {}, mentions: [], updatedAt: null };
+  return { chats: {}, groupNames: {}, contactNames: {}, lidToPhone: {}, phoneToLid: {}, mentions: [], updatedAt: null };
+}
+
+function recordLidMapping(jidA, jidB) {
+  const a = String(jidA || "").trim();
+  const b = String(jidB || "").trim();
+  if (!a || !b) return;
+  let lidDigits = "";
+  let phoneDigits = "";
+  if (a.endsWith("@lid") && (b.endsWith("@s.whatsapp.net") || b.endsWith("@c.us") || /^\+?\d{8,15}$/.test(b))) {
+    lidDigits = normPhone(a);
+    phoneDigits = normPhone(b);
+  } else if (b.endsWith("@lid") && (a.endsWith("@s.whatsapp.net") || a.endsWith("@c.us") || /^\+?\d{8,15}$/.test(a))) {
+    lidDigits = normPhone(b);
+    phoneDigits = normPhone(a);
+  }
+  if (lidDigits && phoneDigits) {
+    if (!store.lidToPhone) store.lidToPhone = {};
+    if (!store.phoneToLid) store.phoneToLid = {};
+    if (store.lidToPhone[lidDigits] !== phoneDigits) {
+      store.lidToPhone[lidDigits] = phoneDigits;
+      store.phoneToLid[phoneDigits] = lidDigits;
+    }
+  }
 }
 
 let saveTimer = null;
@@ -390,7 +452,15 @@ function ingestMessage(msg) {
   const ts = Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000);
   const fromMe = !!msg.key.fromMe;
   const pushName = (msg.pushName || "").trim();
-  const senderJid = fromMe ? "" : (msg.key.participant || jid);
+  const participantJid = fromMe ? "" : (msg.key.participant || "");
+  const participantAlt = fromMe ? "" : (msg.key.participantAlt || "");
+  if (participantJid && participantAlt) recordLidMapping(participantJid, participantAlt);
+  const senderJid = fromMe ? "" : (participantJid || jid);
+
+  const ci = extractContextInfo(msg);
+  const mentionedJids = Array.isArray(ci?.mentionedJid) ? ci.mentionedJid : [];
+  const quotedStanzaId = ci?.stanzaId ? String(ci.stanzaId) : "";
+  const quotedParticipant = ci?.participant ? String(ci.participant) : "";
 
   if (!fromMe && isDirectJid(jid) && pushName && !store.contactNames[jid]) {
     store.contactNames[jid] = pushName;
@@ -399,7 +469,7 @@ function ingestMessage(msg) {
     store.contactNames[msg.key.participant] = pushName;
   }
 
-  // Track conversation history (up to 30 most recent messages per chat)
+  // Track conversation history (up to 60 most recent messages per chat)
   const prev = store.chats[jid];
   const historyList = Array.isArray(prev?.messages)
     ? [...prev.messages]
@@ -413,20 +483,63 @@ function ingestMessage(msg) {
 
   const entryId = msg.key.id || `${ts}-${text.slice(0, 20)}`;
   const media = extractMediaInfo(msg, entryId);
-  if (!historyList.some((h) => h.id === entryId)) {
+  const existingIdx = historyList.findIndex((h) => h.id === entryId);
+  const isRealId = !String(entryId).startsWith("legacy-") && !String(entryId).startsWith("last-");
+  if (isRealId) {
+    // Replace any synthetic legacy placeholder matching same timestamp (±2s) or identical text
+    const cleanTxt = text.slice(0, 4000).trim();
+    for (let li = historyList.length - 1; li >= 0; li--) {
+      const h = historyList[li];
+      if (!String(h.id || "").startsWith("legacy-")) continue;
+      if (Math.abs((Number(h.ts) || 0) - ts) <= 2 || (cleanTxt && String(h.text || "").trim() === cleanTxt)) {
+        historyList.splice(li, 1);
+      }
+    }
+  }
+  const refIdx = historyList.findIndex((h) => h.id === entryId);
+  if (refIdx === -1) {
     historyList.push({
       id: entryId,
       fromMe,
       sender: fromMe ? "You" : formatContactDisplay(senderJid, store.contactNames[senderJid] || pushName),
+      senderJid: fromMe ? "" : senderJid,
+      ...(participantAlt ? { senderAlt: participantAlt } : {}),
+      ...(mentionedJids.length ? { mentionedJids } : {}),
+      ...(quotedStanzaId ? { quotedStanzaId } : {}),
+      ...(quotedParticipant ? { quotedParticipant } : {}),
       text: text.slice(0, 4000),
       ts,
       ...(media.mediaUrl ? { mediaUrl: media.mediaUrl } : {}),
       ...(media.thumbUrl ? { thumbUrl: media.thumbUrl } : {}),
+      ...(media.fileUrl ? { fileUrl: media.fileUrl, fileName: media.fileName, fileSize: media.fileSize } : {}),
       ...(media.mediaDownload ? { mediaDownload: media.mediaDownload } : {}),
     });
     historyList.sort((a, b) => (a.ts || 0) - (b.ts || 0));
+  } else {
+    if (mentionedJids.length && !historyList[refIdx].mentionedJids) {
+      historyList[refIdx].mentionedJids = mentionedJids;
+    }
+    if (quotedStanzaId && !historyList[refIdx].quotedStanzaId) {
+      historyList[refIdx].quotedStanzaId = quotedStanzaId;
+      historyList[refIdx].quotedParticipant = quotedParticipant;
+    }
+    if (!fromMe && senderJid && !historyList[refIdx].senderJid) {
+      historyList[refIdx].senderJid = senderJid;
+    }
+    if (media.fileUrl && !historyList[refIdx].fileUrl) {
+      historyList[refIdx].fileUrl = media.fileUrl;
+      historyList[refIdx].fileName = media.fileName;
+      historyList[refIdx].fileSize = media.fileSize;
+    }
+    if (media.mediaUrl && !historyList[refIdx].mediaUrl) {
+      historyList[refIdx].mediaUrl = media.mediaUrl;
+      if (media.thumbUrl) historyList[refIdx].thumbUrl = media.thumbUrl;
+    }
+    if (media.mediaDownload && !historyList[refIdx].mediaDownload) {
+      historyList[refIdx].mediaDownload = media.mediaDownload;
+    }
   }
-  const trimmedHistory = historyList.slice(-30);
+  const trimmedHistory = historyList.slice(-80);
 
   if (!prev || ts >= (prev.ts || 0)) {
     store.chats[jid] = {
@@ -439,6 +552,7 @@ function ingestMessage(msg) {
       senderName: fromMe ? "You" : (pushName || displayNameFor(senderJid)),
       ...(media.mediaUrl ? { lastMediaUrl: media.mediaUrl } : {}),
       ...(media.thumbUrl ? { lastThumbUrl: media.thumbUrl } : {}),
+      ...(media.fileUrl ? { lastFileUrl: media.fileUrl, lastFileName: media.fileName, lastFileSize: media.fileSize } : {}),
       messages: trimmedHistory,
     };
   } else {
@@ -488,7 +602,11 @@ function formatChatHistory(chat, taggedMsgId = "") {
         ts: h.ts || 0,
         mediaUrl: h.mediaUrl || "",
         thumbUrl: h.thumbUrl || "",
+        fileUrl: h.fileUrl || "",
+        fileName: h.fileName || "",
+        fileSize: Number(h.fileSize) || 0,
         isTagged: !!(taggedMsgId && hid === taggedMsgId),
+        isLegacy: hid.startsWith("legacy-") || hid.startsWith("last-"),
         hasRealKey: !!hid && !hid.startsWith("legacy-") && !hid.startsWith("last-"),
       };
     });
@@ -511,20 +629,67 @@ function formatChatHistory(chat, taggedMsgId = "") {
 function buildOthersSnapshot() {
   ensurePhonebookLoaded();
   const closedMap = loadClosedMap();
-  // Stream 1: ONLY real @g.us group messages that genuinely @tagged me (no quoted-reply false positives)
-  const resolvedMentions = store.mentions
-    .map((m) => {
-      const grpChat = store.chats[m.groupJid];
-      const fullHit = Array.isArray(grpChat?.messages)
-        ? grpChat.messages.find((h) => h.id === m.id)
-        : null;
-      const fullText = (fullHit && String(fullHit.text || "").length > String(m.text || "").length)
-        ? fullHit.text
-        : (m.text || "");
-      return { m, grpChat, fullText };
-    })
-    .filter(({ m, fullText }) => !closedMap["m:" + m.id] && (m.directTag === true || hasDirectTagInText(fullText)))
-    .sort((a, b) => (b.m.ts || 0) - (a.m.ts || 0));
+  const beforeCutoff = Number(closedMap["__beforeCutoff"]) || 0;
+  const { myPhone, myLid } = getOwnNumericIds();
+
+  // Stream 1: ONLY real @g.us group messages that genuinely @tagged me (from both store.mentions and store.chats history)
+  const seenMentionKeys = new Set();
+  const resolvedMentions = [];
+
+  for (const m of store.mentions) {
+    const grpChat = store.chats[m.groupJid];
+    const fullHit = Array.isArray(grpChat?.messages)
+      ? grpChat.messages.find((h) => h.id === m.id)
+      : null;
+    const fullText = (fullHit && String(fullHit.text || "").length > String(m.text || "").length)
+      ? fullHit.text
+      : (m.text || "");
+    const mTs = (Number(m.ts) || 0) > 1e12 ? Math.floor(Number(m.ts) / 1000) : (Number(m.ts) || 0);
+    if (closedMap["m:" + m.id]) continue;
+    if (beforeCutoff && mTs > 0 && mTs < beforeCutoff) continue;
+    if (!(m.directTag === true || hasDirectTagInText(fullText))) continue;
+    seenMentionKeys.add(m.id);
+    seenMentionKeys.add(`${m.groupJid}|${mTs}`);
+    resolvedMentions.push({ m, grpChat, fullText });
+  }
+
+  for (const grpChat of Object.values(store.chats || {})) {
+    if (!grpChat || !isGroupJid(grpChat.jid) || !Array.isArray(grpChat.messages)) continue;
+    for (const h of grpChat.messages) {
+      if (!h || h.fromMe || !h.text) continue;
+      const hId = String(h.id || "");
+      const hTs = (Number(h.ts) || 0) > 1e12 ? Math.floor(Number(h.ts) / 1000) : (Number(h.ts) || 0);
+      if (closedMap["m:" + hId]) continue;
+      if (beforeCutoff && hTs > 0 && hTs < beforeCutoff) continue;
+      if (seenMentionKeys.has(hId) || seenMentionKeys.has(`${grpChat.jid}|${hTs}`)) continue;
+      const taggedViaJid = Array.isArray(h.mentionedJids) && h.mentionedJids.some((j) => {
+        const d = normPhone(j);
+        return (myPhone && d === myPhone) || (myLid && d === myLid);
+      });
+      if (!taggedViaJid && !hasDirectTagInText(h.text)) continue;
+      seenMentionKeys.add(hId);
+      seenMentionKeys.add(`${grpChat.jid}|${hTs}`);
+      resolvedMentions.push({
+        m: {
+          id: hId,
+          groupJid: grpChat.jid,
+          senderJid: h.senderJid || "",
+          senderName: h.sender || "Member",
+          text: h.text,
+          ts: hTs,
+          unread: !!grpChat.unread,
+          replied: false,
+          directTag: true,
+          mediaUrl: h.mediaUrl || "",
+          thumbUrl: h.thumbUrl || "",
+        },
+        grpChat,
+        fullText: h.text,
+      });
+    }
+  }
+
+  resolvedMentions.sort((a, b) => (b.m.ts || 0) - (a.m.ts || 0));
 
   const tagItems = resolvedMentions.slice(0, 50).map(({ m, grpChat, fullText }) => {
     const resolvedSender = m.senderJid
@@ -564,14 +729,16 @@ function buildOthersSnapshot() {
   });
 
   // Stream 2: ONLY real @s.whatsapp.net 1:1 chats where the LAST message was NOT from me
-  const directUnreplied = Object.values(store.chats)
+  const allDirectUnreplied = Object.values(store.chats)
     .filter((c) => {
       if (c.isGroup || !isDirectJid(c.jid) || c.fromMe) return false;
       const closedTs = closedMap[c.jid];
       if (closedTs && (c.ts || 0) <= closedTs) return false;
       return true;
     })
-    .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .sort((a, b) => (b.ts || 0) - (a.ts || 0));
+
+  const directUnreplied = allDirectUnreplied
     .slice(0, 60)
     .map((c) => ({
       id: `bailey-d-${normPhone(c.jid) || c.jid}`,
@@ -586,6 +753,10 @@ function buildOthersSnapshot() {
       replies: [],
       mediaUrl: c.lastMediaUrl || "",
       thumbUrl: c.lastThumbUrl || "",
+      fileUrl: c.lastFileUrl || "",
+      fileName: c.lastFileName || "",
+      fileSize: Number(c.lastFileSize) || 0,
+      hasLegacyGap: Array.isArray(c.messages) && c.messages.some((m) => String(m.id || "").startsWith("legacy-")),
       canLoadOlder: Array.isArray(c.messages) && c.messages.some((m) => m.id && !String(m.id).startsWith("legacy-") && !String(m.id).startsWith("last-")),
       history: formatChatHistory(c),
     }));
@@ -598,8 +769,9 @@ function buildOthersSnapshot() {
     connected: status.connected,
     totalChatsScanned: Object.keys(store.chats).length,
     counts: {
-      taggedMe: tagItems.length,
-      unreplied: directUnreplied.length,
+      taggedMe: resolvedMentions.length,
+      unreplied: allDirectUnreplied.length,
+      total: resolvedMentions.length + allDirectUnreplied.length,
     },
     streams: [
       {
@@ -609,6 +781,7 @@ function buildOthersSnapshot() {
         subtitle: "Exact @mentions in WhatsApp groups (@g.us)",
         badgeLabel: "WP GROUP TAG",
         badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-200",
+        totalCount: resolvedMentions.length,
         items: tagItems,
       },
       {
@@ -618,6 +791,7 @@ function buildOthersSnapshot() {
         subtitle: "Exact 1:1 direct chats (@s.whatsapp.net) awaiting reply",
         badgeLabel: "WP 1:1",
         badgeClass: "bg-teal-50 text-teal-700 border-teal-200",
+        totalCount: allDirectUnreplied.length,
         items: directUnreplied,
       },
     ],
@@ -732,14 +906,8 @@ async function startWaConnection() {
         status.me = sock.user ? { id: sock.user.id, lid: sock.user.lid || "", name: sock.user.name || "" } : null;
         cachedCredsMe = status.me;
         status.updatedAt = new Date().toISOString();
-        // Pull participating group subjects so every @g.us has its real name
-        try {
-          const groups = await sock.groupFetchAllParticipating();
-          for (const [jid, meta] of Object.entries(groups || {})) {
-            if (meta?.subject) store.groupNames[jid] = meta.subject;
-          }
-          scheduleSave();
-        } catch {}
+        // Pull participating group subjects & LID->phone mappings
+        await refreshGroupParticipantMaps();
         writeOthersSnapshot();
       } else if (connection === "close") {
         status.connected = false;
@@ -759,6 +927,18 @@ async function startWaConnection() {
       for (const c of contacts || []) {
         const name = (c.name || c.notify || c.verifiedName || "").trim();
         if (c.id && name) store.contactNames[c.id] = name;
+        if (c.id && c.lid) recordLidMapping(c.id, c.lid);
+        if (c.id && c.phoneNumber) recordLidMapping(c.id, c.phoneNumber);
+      }
+      scheduleSave();
+    });
+
+    sock.ev.on("contacts.update", (contacts) => {
+      for (const c of contacts || []) {
+        const name = (c.name || c.notify || c.verifiedName || "").trim();
+        if (c.id && name) store.contactNames[c.id] = name;
+        if (c.id && c.lid) recordLidMapping(c.id, c.lid);
+        if (c.id && c.phoneNumber) recordLidMapping(c.id, c.phoneNumber);
       }
       scheduleSave();
     });
@@ -806,6 +986,8 @@ async function startWaConnection() {
       for (const c of contacts || []) {
         const name = (c.name || c.notify || c.verifiedName || "").trim();
         if (c.id && name) store.contactNames[c.id] = name;
+        if (c.id && c.lid) recordLidMapping(c.id, c.lid);
+        if (c.id && c.phoneNumber) recordLidMapping(c.id, c.phoneNumber);
       }
       for (const ch of chats || []) {
         const jid = ch?.id;
@@ -857,7 +1039,7 @@ async function logoutWa() {
   if (fs.existsSync(AUTH_DIR)) {
     fs.rmSync(AUTH_DIR, { recursive: true, force: true });
   }
-  store = { chats: {}, groupNames: {}, contactNames: {}, mentions: [], updatedAt: new Date().toISOString() };
+  store = { chats: {}, groupNames: {}, contactNames: {}, lidToPhone: {}, phoneToLid: {}, mentions: [], updatedAt: new Date().toISOString() };
   cachedCredsMe = null;
   status = { connected: false, connecting: false, linked: false, qrDataUrl: null, me: null, lastError: null, updatedAt: store.updatedAt };
   writeOthersSnapshot();
@@ -947,6 +1129,110 @@ async function loadEarlierHistory(itemId) {
   }
 }
 
+async function refreshGroupParticipantMaps() {
+  if (!sock || !status.connected) {
+    return { ok: false, groups: Object.keys(store.groupNames || {}).length, lidMappings: Object.keys(store.lidToPhone || {}).length };
+  }
+  try {
+    const groups = await Promise.race([
+      sock.groupFetchAllParticipating(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 8000)),
+    ]);
+    let groupCount = 0;
+    for (const [jid, meta] of Object.entries(groups || {})) {
+      groupCount++;
+      if (meta?.subject) store.groupNames[jid] = meta.subject;
+      if (Array.isArray(meta?.participants)) {
+        for (const p of meta.participants) {
+          if (p.id && p.lid) recordLidMapping(p.id, p.lid);
+          if (p.id && p.jid) recordLidMapping(p.id, p.jid);
+          if (p.id && p.phoneNumber) recordLidMapping(p.id, p.phoneNumber);
+          if (p.lid && p.phoneNumber) recordLidMapping(p.lid, p.phoneNumber);
+          if (p.lid && p.jid) recordLidMapping(p.lid, p.jid);
+          const nm = (p.notify || p.name || "").trim();
+          if (p.id && nm && !store.contactNames[p.id]) store.contactNames[p.id] = nm;
+        }
+      }
+    }
+    scheduleSave();
+    return { ok: true, groups: groupCount, lidMappings: Object.keys(store.lidToPhone || {}).length };
+  } catch {
+    return { ok: false, groups: Object.keys(store.groupNames || {}).length, lidMappings: Object.keys(store.lidToPhone || {}).length };
+  }
+}
+
+function getStoreSnapshot() {
+  return store;
+}
+
+function closeWpBefore(cutoffSecRaw) {
+  const cutoffSec = Number(cutoffSecRaw) > 1e12
+    ? Math.floor(Number(cutoffSecRaw) / 1000)
+    : Number(cutoffSecRaw);
+  if (!Number.isFinite(cutoffSec) || cutoffSec <= 0) {
+    return { ok: false, error: "Invalid cutoff date/timestamp." };
+  }
+  const closedMap = loadClosedMap();
+  const nowSec = Math.floor(Date.now() / 1000);
+  closedMap["__beforeCutoff"] = Math.max(Number(closedMap["__beforeCutoff"]) || 0, cutoffSec);
+  let closedMentions = 0;
+  let closedDirect = 0;
+
+  for (const m of (store.mentions || [])) {
+    const mTs = (Number(m.ts) || 0) > 1e12 ? Math.floor(Number(m.ts) / 1000) : (Number(m.ts) || 0);
+    if (mTs < cutoffSec && !closedMap["m:" + m.id]) {
+      closedMap["m:" + m.id] = Math.max(mTs, nowSec);
+      m.unread = false;
+      closedMentions++;
+    }
+  }
+
+  const { myPhone, myLid } = getOwnNumericIds();
+  for (const grpChat of Object.values(store.chats || {})) {
+    if (!grpChat || !isGroupJid(grpChat.jid) || !Array.isArray(grpChat.messages)) continue;
+    for (const h of grpChat.messages) {
+      if (!h || h.fromMe || !h.text) continue;
+      const hTs = (Number(h.ts) || 0) > 1e12 ? Math.floor(Number(h.ts) / 1000) : (Number(h.ts) || 0);
+      if (hTs >= cutoffSec || closedMap["m:" + h.id]) continue;
+      const taggedViaJid = Array.isArray(h.mentionedJids) && h.mentionedJids.some((j) => {
+        const d = normPhone(j);
+        return (myPhone && d === myPhone) || (myLid && d === myLid);
+      });
+      if (taggedViaJid || hasDirectTagInText(h.text)) {
+        closedMap["m:" + h.id] = Math.max(hTs, nowSec);
+        closedMentions++;
+      }
+    }
+  }
+
+  for (const c of Object.values(store.chats || {})) {
+    if (c.isGroup || !isDirectJid(c.jid) || c.fromMe) continue;
+    const cTs = (Number(c.ts) || 0) > 1e12 ? Math.floor(Number(c.ts) / 1000) : (Number(c.ts) || 0);
+    if (cTs < cutoffSec) {
+      const prev = closedMap[c.jid] || 0;
+      if (!prev || cTs > prev) {
+        closedMap[c.jid] = Math.max(cTs, nowSec);
+        closedDirect++;
+      }
+      c.unread = false;
+    }
+  }
+
+  saveClosedMap(closedMap);
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    store.updatedAt = new Date().toISOString();
+    fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), "utf8");
+  } catch {}
+  return {
+    ok: true,
+    closedMentions,
+    closedDirect,
+    totalClosed: closedMentions + closedDirect,
+    ...writeOthersSnapshot(),
+  };
+}
+
 function refreshOthersSnapshotNow() {
   return { ok: true, ...writeOthersSnapshot() };
 }
@@ -965,7 +1251,10 @@ module.exports = {
   buildOthersSnapshot,
   getChatForPhone,
   closeWpItem,
+  closeWpBefore,
   loadEarlierHistory,
   resolveAndGetMediaFile,
+  refreshGroupParticipantMaps,
+  getStoreSnapshot,
   autoResumeIfLinked,
 };

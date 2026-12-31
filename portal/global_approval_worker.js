@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptWebsCredentialInMemory } = require("./credentials");
+const { logWork } = require("./work_log");
 
 const GA_LOGIN_URL = "https://gr.waltonbd.com/";
 const GA_HOME_URL = "https://gr.waltonbd.com/index.php/operation";
@@ -344,6 +345,8 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
     const page = await context.newPage();
     page.setDefaultTimeout(25000);
 
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    logWork("GA", "info", "Authenticating @ gr.waltonbd.com...");
     await page.goto(GA_LOGIN_URL, { waitUntil: "domcontentloaded" });
     const passInput = page.locator('input[type="password"]').first();
     if (await passInput.isVisible({ timeout: 5000 }).catch(() => false)) {
@@ -367,6 +370,7 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
     if (!bodyText.includes(creds.username)) {
       throw new Error(`Could not verify Global Approval login as ${creds.username}. Check HRMS login in Settings.`);
     }
+    logWork("GA", "ok", `Authenticated as ${creds.username} · checking ${queue.length} queued approval(s)`);
 
     // Load previous snapshot to preserve cached PDFs & approver details for unchanged items
     const prevSnap = fs.existsSync(GA_SNAPSHOT)
@@ -384,8 +388,10 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
         const action = String(qItem.action || "approve").toLowerCase();
         const comment = String(qItem.comment || "");
         if (!code) continue;
+        logWork("GA", dryRun ? "info" : "write", `[${qi + 1}/${queue.length} · ${pctOf(qi + 1, queue.length)}%] GA #${code} → ${action.toUpperCase()}${dryRun ? " [DRY RUN]" : ""}...`);
 
         if (!openedMain) {
+          logWork("GA", "warn", `[${qi + 1}/${queue.length} · ${pctOf(qi + 1, queue.length)}%] GA #${code} → BLOCKED (could not reopen table)`);
           results.push({ code, action, outcome: "blocked", message: "Could not reopen Global Approval Notification table." });
           continue;
         }
@@ -582,8 +588,10 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
         const action = String(qItem.action || "approve").toLowerCase();
         const comment = String(qItem.comment || "");
         if (!code) continue;
+        logWork("GA", dryRun ? "info" : "write", `[FWD ${fi + 1}/${notInMainQueue.length} · ${pctOf(fi + 1, notInMainQueue.length)}%] GA #${code} → ${action.toUpperCase()}${dryRun ? " [DRY RUN]" : ""}...`);
 
         if (!openedFwd) {
+          logWork("GA", "warn", `[FWD ${fi + 1}/${notInMainQueue.length} · ${pctOf(fi + 1, notInMainQueue.length)}%] GA #${code} → NOT FOUND`);
           results.push({ code, action, outcome: "not_found", message: `Code ${code} not found in pending lists.` });
           continue;
         }
@@ -670,7 +678,8 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
       "Global Approval Forward Notification",
     ];
 
-    for (const tLabel of listTypes) {
+    for (let li = 0; li < listTypes.length; li++) {
+      const tLabel = listTypes[li];
       await page.goto(GA_HOME_URL, { waitUntil: "domcontentloaded" }).catch(() => {});
       await page.waitForTimeout(1500);
       let ok = await openBadgeTable(page, tLabel);
@@ -682,11 +691,14 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
       }
       if (!ok) {
         countsByType[tLabel] = 0;
+        logWork("GA", "warn", `[${li + 1}/${listTypes.length}] ${tLabel}: table unavailable`);
         continue;
       }
       countsByType[tLabel] = rows.length;
+      logWork("GA", "info", `[${li + 1}/${listTypes.length}] ${tLabel}: ${rows.length} row(s)`);
 
-      for (const r of rows) {
+      for (let ri = 0; ri < rows.length; ri++) {
+        const r = rows[ri];
         if (tLabel === "Global Approval Notification" && doneCodes.has(String(r.code))) continue;
         const prev = prevMap.get(`${tLabel}::${r.code}`);
         const merged = prev ? { ...prev, ...r, id: r.id, status: r.status } : r;
@@ -700,6 +712,7 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
         }
         // For new/uncached Global Approval Notification items, open modal once to grab details + PDF
         if (tLabel === "Global Approval Notification" && (!merged.cachedAppPdf || !merged.approverInformation)) {
+          logWork("GA", "info", `[${ri + 1}/${rows.length} · ${pctOf(ri + 1, rows.length)}%] Caching PDF & approvers for GA #${merged.code}...`);
           const rowEl = page.locator(`#dynamic-table tbody tr:has-text("${r.code}")`).first();
           if (await rowEl.isVisible({ timeout: 2000 }).catch(() => false)) {
             await rowEl.locator(`a:has-text("${r.code}"), td[data-order] a`).first().click().catch(() => {});
@@ -721,6 +734,7 @@ async function runGlobalApprovalSync({ queue = [], dryRun = true, headless = tru
     };
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(GA_SNAPSHOT, JSON.stringify(updatedSnap, null, 2), "utf8");
+    logWork("GA", "ok", `Global Approval sync complete · ${compiledItems.length} total · ${pdfsCached} PDF(s) cached · ${results.length}/${queue.length} queued processed`);
 
     return {
       ok: true,
@@ -747,6 +761,8 @@ async function resyncSingleGaPdf({ code, type, headless = true } = {}) {
     const page = await context.newPage();
     page.setDefaultTimeout(25000);
 
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    logWork("GA", "info", "Authenticating @ gr.waltonbd.com...");
     await page.goto(GA_LOGIN_URL, { waitUntil: "domcontentloaded" });
     const passInput = page.locator('input[type="password"]').first();
     if (await passInput.isVisible({ timeout: 5000 }).catch(() => false)) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.WaltonERP" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">#2D7A64</item>
+        <item name="colorPrimaryDark">#236250</item>
+        <item name="android:statusBarColor">#236250</item>
+        <item name="android:navigationBarColor">#FFFFFF</item>
+    </style>
+</resources>

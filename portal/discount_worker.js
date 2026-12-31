@@ -2,6 +2,7 @@ const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptWebsCredentialInMemory } = require("./credentials");
+const { logWork } = require("./work_log");
 
 const CRM_BASE_URL = "https://crm.waltonbd.com";
 const CRM_DISCOUNT_URL = `${CRM_BASE_URL}/DiscountAprvl/discount_approval`;
@@ -74,43 +75,64 @@ async function scrapeDiscountTable(page) {
   await page.locator("table#replace_id tbody tr").first().waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(1000);
 
-  const rawRows = await page.evaluate(() => {
+  const { rawRows, colMap } = await page.evaluate(() => {
     const tbl = document.querySelector("table#replace_id");
-    if (!tbl) return [];
+    if (!tbl) return { rawRows: [], colMap: {} };
+    const ths = Array.from(tbl.querySelectorAll("thead th, thead td")).map((th) =>
+      (th.innerText || "").replace(/\s+/g, " ").trim().toLowerCase()
+    );
+    const find = (preds, fallback) => {
+      const idx = ths.findIndex((h) => preds.some((p) => p(h)));
+      return idx >= 0 ? idx : fallback;
+    };
+    const colMap = {
+      sr: find([(h) => h.includes("service") && h.includes("no"), (h) => h === "sr" || h.includes("sr no")], 4),
+      barcode: find([(h) => h.includes("barcode") || h.includes("imei") || h.includes("serial")], 5),
+      product: find([(h) => h.includes("product") && !h.includes("type")], 6),
+      discountType: find([(h) => h.includes("discount") && h.includes("type")], 7),
+      customerType: find([(h) => h.includes("customer") && h.includes("type")], 8),
+      stageStatus: find([(h) => h === "status" || h.includes("approval status") || h.includes("stage")], 9),
+      finalPct: find([(h) => h.includes("final") || h.includes("%")], 10),
+      bill: find([(h) => h.includes("bill") || h.includes("invoice")], 11),
+      discAmt: find([(h) => (h.includes("discount") && h.includes("amt")) || (h.includes("discount") && h.includes("amount"))], 12),
+      payable: find([(h) => h.includes("payable") || h.includes("taken") || h.includes("net")], 13),
+      referenceId: find([(h) => h.includes("reference")], 14),
+      specialReferer: find([(h) => h.includes("special") && h.includes("refer")], 15),
+      createdAt: find([(h) => h.includes("date") || h.includes("created")], 16),
+      csm: find([(h) => h === "csm" || h.includes("service point") || h.includes("branch")], 17),
+      creatorId: find([(h) => h.includes("created by") || h.includes("creator")], 18),
+    };
     const out = [];
     for (const tr of tbl.querySelectorAll("tbody tr")) {
       const tds = Array.from(tr.querySelectorAll("td")).map((td) => (td.innerText || "").replace(/\s+/g, " ").trim());
-      if (tds.length < 15) continue;
+      if (tds.length < 10) continue;
       const detailLink = Array.from(tr.querySelectorAll("a")).find((a) => /show_approval/i.test(a.getAttribute("href") || ""));
       const href = detailLink ? (detailLink.getAttribute("href") || "") : "";
       const idMatch = href.match(/show_approval\/(\d+)/i);
       const reqId = idMatch ? idMatch[1] : "";
       out.push({ tds, href, reqId });
     }
-    return out;
+    return { rawRows: out, colMap };
   });
 
   return rawRows.map((r, idx) => {
     const t = r.tds;
-    // Observed live WCRM column layout in table#replace_id:
-    // 0:SL, 4:SR, 5:Barcode/IMEI, 6:Product, 7:DiscountType(ALL_CSM/EXCEPT_CSM/SPECIAL_CASES), 8:CustomerType,
-    // 9:Status(HOM_RECOMMENDATION), 10:Final%, 11:Bill, 12:DiscountAmt, 13:PayableAmt,
-    // 14:ReferenceId, 15:SpecialReferer, 16:Date, 17:CSM, 18:CreatedById
-    const sr = String(t[4] || "").trim();
-    const barcode = String(t[5] || "").trim();
-    const product = String(t[6] || "").trim();
-    const discountType = String(t[7] || "").trim();
-    const customerType = String(t[8] || "").trim();
-    const stageStatus = String(t[9] || "").trim();
-    const finalPct = parseNum(t[10]);
-    const bill = parseNum(t[11]);
-    const discAmt = parseNum(t[12]);
-    const payable = parseNum(t[13]);
-    const referenceId = String(t[14] || "").trim();
-    const specialReferer = String(t[15] || "").trim();
-    const createdAt = String(t[16] || "").trim();
-    const csm = String(t[17] || "").trim();
-    const creatorId = String(t[18] || "").trim();
+    const get = (k, fb) => String(t[colMap[k] !== undefined ? colMap[k] : fb] || "").trim();
+    const sr = get("sr", 4);
+    const barcode = get("barcode", 5);
+    const product = get("product", 6);
+    const discountType = get("discountType", 7);
+    const customerType = get("customerType", 8);
+    const stageStatus = get("stageStatus", 9);
+    const finalPct = parseNum(get("finalPct", 10));
+    const bill = parseNum(get("bill", 11));
+    const discAmt = parseNum(get("discAmt", 12));
+    const payable = parseNum(get("payable", 13));
+    const referenceId = get("referenceId", 14);
+    const specialReferer = get("specialReferer", 15);
+    const createdAt = get("createdAt", 16);
+    const csm = get("csm", 17);
+    const creatorId = get("creatorId", 18);
     const detailUrl = r.href ? (r.href.startsWith("http") ? r.href : `${CRM_BASE_URL}${r.href}`) : "";
 
     const base = {
@@ -180,7 +202,23 @@ async function enrichDiscountDetail(page, item) {
     const specRef = pick(/Special\s+Referer\s+Name:\s*([^\n]+)/i);
     const bmRem = pick(/BM\s+Remarks:\s*([^\n]+)/i);
     const discReason = pick(/Discount\s+Reason:\s*([^\n]+)/i);
+    const srDetail = pick(/(?:Service\s*(?:No|Number|Req\.?)|SR\s*(?:No|#)?)\s*:\s*([A-Z0-9-]{5,})/i);
+    const prodDetail = pick(/Product(?:\s+Name)?\s*:\s*([^\n]+)/i);
+    const custName = pick(/Customer\s+Name\s*:\s*([^\n]+)/i);
+    const custPhone = pick(/(?:Customer\s+)?(?:Mobile|Phone|Contact)\s*:\s*([+0-9 -]{8,})/i);
+    const billDetail = parseNum(pick(/(?:Total\s+)?(?:Bill|Invoice)\s*Amount\s*:\s*([0-9,.]+)/i));
+    const discDetail = parseNum(pick(/Discount\s+Amount\s*:\s*([0-9,.]+)/i));
+    const payDetail = parseNum(pick(/(?:Payable|Taken|Net)\s+Amount\s*:\s*([0-9,.]+)/i));
+    const csmDetail = pick(/(?:Service\s+Point|CSM|Branch)\s*:\s*([^\n]+)/i);
 
+    if (srDetail) item.sr = srDetail;
+    if (prodDetail) item.product = prodDetail;
+    if (custName) item.customer = custName;
+    if (custPhone) item.phone = custPhone;
+    if (billDetail > 0) { item.billAmount = billDetail; item.invoiceAmount = billDetail; }
+    if (discDetail > 0) { item.discountAmount = discDetail; item.editedDiscount = discDetail; }
+    if (payDetail > 0) item.payableAmount = payDetail;
+    if (csmDetail) item.csm = csmDetail;
     if (willApprove) item.willApprove = willApprove;
     if (discountType) item.discountType = discountType;
     if (stageStatus) item.stageStatus = stageStatus;
@@ -229,18 +267,28 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
     const page = await context.newPage();
     page.setDefaultTimeout(25000);
 
+    logWork("DISC", "info", "Authenticating @ crm.waltonbd.com...");
     await loginCrm(page, creds);
+    logWork("DISC", "ok", `Authenticated as ${creds.username} · checking ${queue.length} queued discount(s)`);
 
     // 1. Process queued actions first (on each item's exact /discountAprvl/show_approval/<id> page)
-    for (const qItem of queue) {
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    for (let qi = 0; qi < queue.length; qi++) {
+      const qItem = queue[qi];
+      const idx = qi + 1;
+      const pct = pctOf(idx, queue.length);
       const reqId = String(qItem.reqId || "").trim();
       const sr = String(qItem.sr || "").trim();
+      const srLabel = sr || reqId || `#${idx}`;
       const action = String(qItem.action || "approve").toLowerCase();
       const remarks = String(qItem.remarks || "");
       const finalPct = qItem.finalPercentage !== undefined && qItem.finalPercentage !== "" ? Number(qItem.finalPercentage) : null;
       const detailUrl = qItem.detailUrl || (reqId ? `${CRM_BASE_URL}/discountAprvl/show_approval/${reqId}` : "");
 
+      logWork("DISC", dryRun ? "info" : "write", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → ${action.toUpperCase()}${action === "approve" && finalPct !== null ? ` (${finalPct}%)` : ""}${dryRun ? " [DRY RUN]" : ""}...`);
+
       if (!detailUrl) {
+        logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → BLOCKED (missing detail URL)`);
         results.push({ sr, reqId, action, outcome: "blocked", message: "Missing detail URL for request." });
         continue;
       }
@@ -256,14 +304,17 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
       if (action === "approve") {
         const ready = await approveBtn.waitFor({ state: "visible", timeout: 6000 }).then(() => true).catch(() => false);
         if (!ready) {
+          logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → PERMISSION BLOCKED (Approved button not visible)`);
           results.push({ sr, reqId, action, outcome: "permission_blocked", message: "Approved button not visible on Details page." });
         } else if (dryRun) {
           const hasPct = await pctInput.isVisible().catch(() => false);
+          logWork("DISC", "ok", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → DRY RUN READY${hasPct ? ` (${finalPct ?? "no %"}%)` : ""}`);
           results.push({
             sr, reqId, action, outcome: "dry_run_ready",
             message: `Verified Approved button${hasPct ? ` + finalPercentage=${finalPct ?? "(not set)"}` : ""} ready for SR ${sr} (Dry Run).`,
           });
         } else if (finalPct === null || !Number.isFinite(finalPct) || finalPct < 0 || finalPct > 100) {
+          logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → MISSING % (valid 0–100 required)`);
           results.push({ sr, reqId, action, outcome: "missing_information", message: `Valid finalPercentage (0-100) required before approving SR ${sr}.` });
         } else {
           if (await pctInput.isVisible().catch(() => false)) {
@@ -285,11 +336,13 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
             page.off("dialog", onDialog);
           }
           if (dialogMsgs.length > 0) {
+            logWork("DISC", "ok", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → APPROVED (${finalPct}%) · ${dialogMsgs.join(" | ").slice(0, 80)}`);
             results.push({
               sr, reqId, action, outcome: "submitted",
               message: `WCRM: ${dialogMsgs.join(" | ")}`,
             });
           } else {
+            logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → BLOCKED (no confirm dialog)`);
             results.push({
               sr, reqId, action, outcome: "blocked",
               message: `Approval did not trigger confirm dialog for SR ${sr} (check required fields).`,
@@ -299,8 +352,10 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
       } else if (action === "deny") {
         const ready = await denyBtn.waitFor({ state: "visible", timeout: 6000 }).then(() => true).catch(() => false);
         if (!ready) {
+          logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → PERMISSION BLOCKED (Denied button not visible)`);
           results.push({ sr, reqId, action, outcome: "permission_blocked", message: "Denied button not visible on Details page." });
         } else if (dryRun) {
+          logWork("DISC", "ok", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → DRY RUN READY (DENY)`);
           results.push({
             sr, reqId, action, outcome: "dry_run_ready",
             message: `Verified Denied button${remarks ? ` + remarks="${remarks}"` : ""} ready for SR ${sr} (Dry Run).`,
@@ -330,11 +385,13 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
             page.off("dialog", onDialog);
           }
           if (dialogMsgs.length > 0) {
+            logWork("DISC", "ok", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → DENIED · ${dialogMsgs.join(" | ").slice(0, 80)}`);
             results.push({
               sr, reqId, action, outcome: "submitted",
               message: `WCRM: ${dialogMsgs.join(" | ")}`,
             });
           } else {
+            logWork("DISC", "warn", `[${idx}/${queue.length} · ${pct}%] SR ${srLabel} → BLOCKED (no confirm dialog)`);
             results.push({
               sr, reqId, action, outcome: "blocked",
               message: `Deny did not trigger confirm dialog for SR ${sr} (check required fields).`,
@@ -350,7 +407,11 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
       : { items: [] };
     const prevBySr = new Map((prevSnap.items || []).map((i) => [String(i.sr), i]));
 
+    logWork("DISC", "info", "Scanning live WCRM pending table...");
     const items = await scrapeDiscountTable(page);
+    const toEnrich = items.filter((it) => !(prevBySr.get(String(it.sr))?.willApprove)).length;
+    logWork("DISC", "info", `Found ${items.length} pending discount(s) · ${toEnrich} new to enrich`);
+    let ei = 0;
     for (const item of items) {
       const prev = prevBySr.get(String(item.sr));
       if (prev && prev.willApprove) {
@@ -360,6 +421,8 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
         if (Array.isArray(prev.history) && prev.history.length) item.history = prev.history;
         Object.assign(item, classifyDiscountRule(item));
       } else {
+        ei++;
+        logWork("DISC", "info", `[${ei}/${toEnrich} · ${pctOf(ei, toEnrich)}%] Enriching SR ${item.sr} details...`);
         await enrichDiscountDetail(page, item);
       }
     }
@@ -372,6 +435,7 @@ async function runDiscountSync({ queue = [], dryRun = true, headless = true } = 
     };
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(DISC_SNAPSHOT, JSON.stringify(snap, null, 2), "utf8");
+    logWork("DISC", "ok", `Discount sync complete · ${items.length} pending · ${results.length}/${queue.length} queued processed`);
 
     return {
       ok: true,

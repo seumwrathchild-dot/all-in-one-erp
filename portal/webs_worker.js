@@ -2,6 +2,7 @@ const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptWebsCredentialInMemory } = require("./credentials");
+const { logWork } = require("./work_log");
 
 const WEBS_LOGIN_URL = "https://erpservice.waltonbd.com/webs/1225/index.php";
 const WEBS_NOTIF_URL = "https://erpservice.waltonbd.com/webs/1225/home_notifications.php";
@@ -118,6 +119,7 @@ async function scrapePosition(page, positionId, positionName, queueMap, dryRun, 
     };
 
     if (qItem) {
+      logWork("MO", dryRun ? "info" : "write", `MO #${moNo} (${positionName}) → ${String(qItem.action || "").toUpperCase()}${dryRun ? " [DRY RUN]" : ""}...`);
       // Strictly match row using exact WEBS controls (action_code, note, submit_btn)
       const targetRow = page.locator(`table tbody tr:has-text("${moNo}")`).first();
       const sel = targetRow.locator('select[name="action_code"], select').first();
@@ -190,6 +192,7 @@ async function scrapePosition(page, positionId, positionName, queueMap, dryRun, 
 
         if (looksOk) {
           item.status = mapActionToStatus(qItem.action);
+          logWork("MO", "ok", `MO #${moNo} → ${String(qItem.action || "").toUpperCase()} submitted`);
           results.push({
             moveOrderNo: moNo,
             positionName,
@@ -203,6 +206,7 @@ async function scrapePosition(page, positionId, positionName, queueMap, dryRun, 
           const hint = (!qItem.note && /^reject|hold$/i.test(qItem.action))
             ? " WEBS usually requires a Note for REJECT/HOLD."
             : "";
+          logWork("MO", "warn", `MO #${moNo} → UNCERTAIN (no confirm dialog)`);
           results.push({
             moveOrderNo: moNo,
             positionName,
@@ -238,6 +242,8 @@ async function runWebsMoveOrderSync({ queue = [], dryRun = true, headless = true
     const page = await context.newPage();
     page.setDefaultTimeout(45000);
 
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    logWork("MO", "info", "Authenticating @ erpservice.waltonbd.com...");
     await page.goto(WEBS_LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 60000 });
 
     const passInput = page.locator('input[type="password"]').first();
@@ -258,9 +264,13 @@ async function runWebsMoveOrderSync({ queue = [], dryRun = true, headless = true
       throw new Error("WEBS login failed — check your Employee ID / HRMS Password in Settings.");
     }
 
+    logWork("MO", "ok", `Authenticated as ${creds.username} · checking ${queue.length} queued Move Order(s)`);
     const queueMap = new Map(queue.map((q) => [String(q.moveOrderNo), q]));
-    for (const pos of targetPositions) {
+    for (let pi = 0; pi < targetPositions.length; pi++) {
+      const pos = targetPositions[pi];
+      logWork("MO", "info", `[${pi + 1}/${targetPositions.length} · ${pctOf(pi + 1, targetPositions.length)}%] Scanning position: ${pos.name}...`);
       const rows = await scrapePosition(page, pos.id, pos.name, queueMap, dryRun, results);
+      logWork("MO", "info", `[${pi + 1}/${targetPositions.length} · ${pctOf(pi + 1, targetPositions.length)}%] ${pos.name}: ${rows.length} Move Order(s)`);
       allItems.push(...rows);
     }
 
@@ -273,6 +283,7 @@ async function runWebsMoveOrderSync({ queue = [], dryRun = true, headless = true
     };
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(MOVE_ORDERS_FILE, JSON.stringify(snapshot, null, 2), "utf8");
+    logWork("MO", "ok", `Move Order sync complete · ${allItems.length} item(s) · ${results.length}/${queue.length} queued processed`);
 
     return {
       ok: true,

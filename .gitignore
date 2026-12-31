@@ -1,12 +1,22 @@
 # Secrets & local runtime data
 portal/.env
 portal/data/
+portal/bin/
 portal/node_modules/
 portal/__pycache__/
 *.pyc
 *.log
 *.dpapi
 .secret.key
+*.jks
+*.keystore
+*.apk
+
+# Android build artifacts
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
 
 # Contact sheets & personal/working spreadsheets
 *.csv

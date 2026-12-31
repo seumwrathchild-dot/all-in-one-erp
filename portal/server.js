@@ -17,7 +17,51 @@ const {
   saveWebsCredential,
   clearWebsCredential,
   getWebsCredentialStatus,
+  saveGeminiCredential,
+  clearGeminiCredential,
+  getGeminiCredentialStatus,
+  saveMailCredential,
+  clearMailCredential,
+  getMailCredentialStatus,
+  saveVpnCredential,
+  clearVpnCredential,
+  getVpnCredentialStatus,
+  saveRemotePin,
+  clearRemotePin,
+  getRemoteAuthStatus,
+  verifyRemotePin,
+  saveTunnelToken,
+  clearTunnelToken,
+  getTunnelTokenStatus,
 } = require("./credentials");
+const QRCode = require("qrcode");
+const {
+  isLocalRequest,
+  isAuthenticated,
+  buildSessionCookieHeader,
+  buildClearCookieHeader,
+  createPairingToken,
+  redeemPairingToken,
+  checkRateLimit,
+  recordFailedAttempt,
+  clearFailedAttempts,
+  enforceRemoteAuth,
+} = require("./auth_gate");
+const { getVpnStatus, connectVpn, disconnectVpn } = require("./vpn_worker");
+const { getLanUrls, getTunnelStatus, startTunnel, stopTunnel } = require("./tunnel_worker");
+const APK_DIR = path.join(__dirname, "data", "apk");
+const APK_LATEST_FILE = path.join(APK_DIR, "WaltonERP-latest.apk");
+const APK_META_FILE = path.join(APK_DIR, "version.json");
+const {
+  PULSE_MODELS,
+  readPulseStore,
+  createChat: createPulseChat,
+  deleteChat: deletePulseChat,
+  clearChat: clearPulseChat,
+  updateMessageFeedback: updatePulseFeedback,
+  updatePulseSettings,
+  streamPulseReply,
+} = require("./pulse_gemini");
 const { runOracleSync } = require("./oracle_worker");
 const { runWebsMoveOrderSync } = require("./webs_worker");
 const { runGlobalApprovalSync, resyncSingleGaPdf } = require("./global_approval_worker");
@@ -31,12 +75,45 @@ const {
   buildOthersSnapshot,
   getChatForPhone,
   closeWpItem,
+  closeWpBefore,
   loadEarlierHistory,
   resolveAndGetMediaFile,
+  refreshGroupParticipantMaps,
   autoResumeIfLinked,
 } = require("./whatsapp_baileys");
-const { syncOutlookInbox, getEmailsForAddress, readOutlookCache } = require("./outlook_worker");
+const {
+  addFollowUpPerson,
+  updateFollowUpPerson,
+  deleteFollowUpPerson,
+  dismissFollowUpItem,
+  computeFollowUpReport,
+  evaluateFollowUpWithAi,
+  dismissAiDoneItems,
+} = require("./followup_engine");
+const {
+  syncOutlookInbox,
+  getEmailsForAddress,
+  readOutlookCache,
+  testMailConnection,
+  getMailMessage,
+  getMailAttachment,
+  setMailReadState,
+  replyToMail,
+  sendNewMail,
+} = require("./outlook_worker");
 const { ensurePhonebookLoaded } = require("./phonebook");
+const { openPortalWithAutoLogin } = require("./portal_launcher");
+const {
+  logWork,
+  getRecentLogs,
+  clearLogs,
+  attachLogStream,
+} = require("./work_log");
+const {
+  matchRecordInWhatsApp,
+  searchWhatsAppMessages,
+  deepAiCheckWhatsApp,
+} = require("./wa_search");
 const { execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const PDF_CACHE_DIR = path.join(__dirname, "data", "pdf_cache");
@@ -126,6 +203,7 @@ function getGlobalForwardsForEmpId(empIdRaw) {
       comment: item.comment || "",
       approvedBy: Array.isArray(item.approvedBy) ? item.approvedBy : [],
       pendingBy: Array.isArray(item.pendingBy) ? item.pendingBy : [],
+      waConfirm: matchRecordInWhatsApp("global-approval", item),
     }));
 }
 
@@ -183,6 +261,100 @@ function hydrateTopTier() {
     executives,
   };
 }
+const MAIL_CLOSED_FILE = path.join(DATA_DIR, "mail_closed.json");
+
+function readMailClosedMap() {
+  if (!fs.existsSync(MAIL_CLOSED_FILE)) return {};
+  try {
+    const parsed = JSON.parse(fs.readFileSync(MAIL_CLOSED_FILE, "utf8"));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMailClosedMap(map) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(MAIL_CLOSED_FILE, JSON.stringify(map || {}, null, 2), "utf8");
+}
+
+function buildMailPayload() {
+  const ol = readOutlookCache();
+  const closed = readMailClosedMap();
+  const now = new Date();
+  const fmtTime = (tsSec) => {
+    if (!tsSec) return "";
+    const dt = new Date(tsSec > 1e12 ? tsSec : tsSec * 1000);
+    if (dt.toDateString() === now.toDateString()) {
+      return dt.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    return dt.toLocaleDateString([], { month: "numeric", day: "numeric", year: "numeric" });
+  };
+  const hrsAgo = (tsSec) => {
+    if (!tsSec) return 0;
+    const ms = tsSec > 1e12 ? tsSec : tsSec * 1000;
+    return Math.max(0, Math.round((Date.now() - ms) / 3600000));
+  };
+
+  const myEmail = String(getMailCredentialStatus().email || "seum16271@waltonbd.com").trim().toLowerCase();
+  const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const mePattern = new RegExp(`${escRe(myEmail)}|seum\\s+bin\\s+rahman|seum16271`, "i");
+
+  const mapMsg = (m, idx, folder) => {
+    const id = String(m.ewsId || m.entryId || `ol-${folder}-${idx}-${m.ts || 0}`);
+    const ts = Number(m.ts) || 0;
+    const toStr = String(m.to || "");
+    const ccStr = String(m.cc || "");
+    const toMe = mePattern.test(toStr);
+    const ccMe = !toMe && mePattern.test(ccStr);
+    return {
+      id,
+      senderName: m.senderName || m.senderEmail || "Unknown",
+      senderEmail: m.senderEmail || "",
+      to: toStr,
+      cc: ccStr,
+      toMe,
+      ccMe,
+      subject: m.subject || "(no subject)",
+      snippet: m.snippet || "",
+      unread: folder === "sent" ? false : !!m.unread,
+      hasAttachments: !!m.hasAttachments,
+      conversationId: m.conversationId || "",
+      folder,
+      receivedAt: m.receivedAt || m.sentAt || "",
+      time: fmtTime(ts),
+      hoursAgo: hrsAgo(ts),
+      ts,
+    };
+  };
+
+  const items = (Array.isArray(ol.items) ? ol.items : [])
+    .filter((m) => {
+      const id = String(m.ewsId || m.entryId || `ol-${m.ts || 0}`);
+      return !closed[id];
+    })
+    .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+    .map((m, idx) => mapMsg(m, idx, "inbox"));
+
+  const sentItems = (Array.isArray(ol.sentItems) ? ol.sentItems : [])
+    .sort((a, b) => (Number(b.ts) || 0) - (Number(a.ts) || 0))
+    .map((m, idx) => mapMsg(m, idx, "sent"));
+
+  return {
+    ok: true,
+    source: ol.source || "outlook_com",
+    authMode: ol.authMode || "",
+    account: ol.account || "seum16271@waltonbd.com",
+    syncedAt: ol.syncedAt || null,
+    totalScanned: ol.totalScanned || 0,
+    inboxUnreadTotal: typeof ol.inboxUnreadTotal === "number" ? ol.inboxUnreadTotal : items.filter((m) => m.unread).length,
+    unreadCount: items.filter((m) => m.unread).length,
+    sentCount: sentItems.length,
+    items,
+    sentItems,
+  };
+}
+
 const HRMS_SNAPSHOT_FILE = path.join(DATA_DIR, "hrms_approvals.json");
 const HRMS_QUEUE_FILE = path.join(DATA_DIR, "hrms_queue.json");
 const DISC_RULES_FILE = path.join(DATA_DIR, "discount_rules.json");
@@ -265,13 +437,13 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = 2_000_000) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", (chunk) => {
       size += chunk.length;
-      if (size > 2_000_000) {
+      if (size > maxBytes) {
         reject(Object.assign(new Error("Request body too large"), { status: 413 }));
         req.destroy();
         return;
@@ -372,6 +544,216 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true });
   }
 
+  if (!enforceRemoteAuth(req, res, url)) {
+    return;
+  }
+
+  // Remote Auth endpoints
+  if (url.pathname === "/api/auth/status" && req.method === "GET") {
+    return sendJson(res, 200, {
+      ok: true,
+      local: isLocalRequest(req),
+      authenticated: isAuthenticated(req),
+      ...getRemoteAuthStatus(),
+    });
+  }
+  if (url.pathname === "/api/auth/login" && req.method === "POST") {
+    const rl = checkRateLimit(req);
+    if (!rl.allowed) {
+      return sendJson(res, 429, { ok: false, error: `Too many failed attempts. Try again in ${rl.retryAfterSec}s.` });
+    }
+    try {
+      const body = await readJsonBody(req);
+      if (!verifyRemotePin(body.pin)) {
+        recordFailedAttempt(rl.ip);
+        return sendJson(res, 401, { ok: false, error: "Invalid Remote Access PIN." });
+      }
+      clearFailedAttempts(rl.ip);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": buildSessionCookieHeader(req),
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Login failed." });
+    }
+  }
+  if (url.pathname === "/api/auth/logout" && req.method === "POST") {
+    res.writeHead(200, {
+      "Content-Type": "application/json; charset=utf-8",
+      "Set-Cookie": buildClearCookieHeader(),
+      "Cache-Control": "no-store",
+    });
+    res.end(JSON.stringify({ ok: true }));
+    return;
+  }
+  if (url.pathname === "/api/auth/pair" && req.method === "GET") {
+    const tok = url.searchParams.get("token") || "";
+    if (!redeemPairingToken(tok)) {
+      res.writeHead(403, { "Content-Type": "text/html; charset=utf-8" });
+      return res.end("<html><body style='font-family:sans-serif;padding:24px;'><h3>Pairing link expired or already used</h3><p>Generate a fresh QR code inside Settings on your PC.</p></body></html>");
+    }
+    res.writeHead(302, {
+      Location: "/",
+      "Set-Cookie": buildSessionCookieHeader(req),
+      "Cache-Control": "no-store",
+    });
+    return res.end();
+  }
+
+  // Remote PIN & Tunnel Token credentials
+  if (url.pathname === "/api/credentials/remote-pin" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, ...getRemoteAuthStatus(), tunnelToken: getTunnelTokenStatus() });
+  }
+  if (url.pathname === "/api/credentials/remote-pin" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const status = saveRemotePin(body.pin, { requireLocally: Boolean(body.requireLocally) });
+      if (body.tunnelToken && String(body.tunnelToken).trim()) saveTunnelToken(body.tunnelToken);
+      logWork("REMOTE", "write", "Remote Access PIN updated (hashed with PBKDF2-SHA256).");
+      return sendJson(res, 200, { ok: true, ...status, tunnelToken: getTunnelTokenStatus() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/credentials/remote-pin" && req.method === "DELETE") {
+    stopTunnel();
+    clearRemotePin();
+    clearTunnelToken();
+    logWork("REMOTE", "write", "Remote Access PIN cleared & tunnel stopped.");
+    return sendJson(res, 200, { ok: true, ...getRemoteAuthStatus(), tunnelToken: getTunnelTokenStatus() });
+  }
+
+  // Cisco AnyConnect VPN credentials & control
+  if (url.pathname === "/api/credentials/vpn" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, ...getVpnCredentialStatus() });
+  }
+  if (url.pathname === "/api/credentials/vpn" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const status = saveVpnCredential({
+        server: body.server,
+        backupServer: body.backupServer,
+        username: body.username,
+        password: body.password,
+      });
+      logWork("VPN", "write", `Saved encrypted Cisco VPN settings (${status.username} @ ${status.server}).`);
+      return sendJson(res, 200, { ok: true, ...status });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/credentials/vpn" && req.method === "DELETE") {
+    clearVpnCredential();
+    logWork("VPN", "write", "Cleared saved Cisco VPN password.");
+    return sendJson(res, 200, { ok: true, ...getVpnCredentialStatus() });
+  }
+  if (url.pathname === "/api/vpn/status" && req.method === "GET") {
+    return sendJson(res, 200, await getVpnStatus());
+  }
+  if (url.pathname === "/api/vpn/connect" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await connectVpn({ useBackup: Boolean(body.useBackup) });
+      return sendJson(res, result.ok === false ? 500 : 200, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "VPN connect failed." });
+    }
+  }
+  if (url.pathname === "/api/vpn/disconnect" && req.method === "POST") {
+    try {
+      return sendJson(res, 200, await disconnectVpn());
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "VPN disconnect failed." });
+    }
+  }
+
+  // Remote access, HTTPS tunnel, Phone QR Pairing & Android APK download
+  if (url.pathname === "/api/remote/status" && req.method === "GET") {
+    let apkInfo = { available: false, version: "1.0.0", sizeBytes: 0, fileName: "WaltonERP-latest.apk", updatedAt: null };
+    if (fs.existsSync(APK_LATEST_FILE)) {
+      const st = fs.statSync(APK_LATEST_FILE);
+      let meta = {};
+      try { if (fs.existsSync(APK_META_FILE)) meta = JSON.parse(fs.readFileSync(APK_META_FILE, "utf8")); } catch {}
+      apkInfo = {
+        available: true,
+        version: meta.version || "1.0.0",
+        sizeBytes: st.size,
+        fileName: meta.fileName || "WaltonERP-v1.0.0.apk",
+        updatedAt: meta.updatedAt || st.mtime.toISOString(),
+        githubReleaseUrl: meta.githubReleaseUrl || "https://github.com/seumwrathchild-dot/all-in-one-erp/releases/latest",
+      };
+    }
+    return sendJson(res, 200, {
+      ok: true,
+      port: PORT,
+      lanUrls: getLanUrls(PORT),
+      tunnel: getTunnelStatus(),
+      auth: getRemoteAuthStatus(),
+      apk: apkInfo,
+    });
+  }
+  if (url.pathname === "/api/remote/tunnel/start" && req.method === "POST") {
+    try {
+      const tunnel = await startTunnel({ port: PORT });
+      return sendJson(res, tunnel.running ? 200 : 500, { ok: tunnel.running, tunnel, error: tunnel.lastError || "" });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Tunnel start failed." });
+    }
+  }
+  if (url.pathname === "/api/remote/tunnel/stop" && req.method === "POST") {
+    return sendJson(res, 200, { ok: true, tunnel: stopTunnel() });
+  }
+  if (url.pathname === "/api/remote/qr" && req.method === "GET") {
+    try {
+      const lan = getLanUrls(PORT);
+      const t = getTunnelStatus();
+      const baseUrl = t.publicUrl || (lan[0]?.url) || `http://127.0.0.1:${PORT}`;
+      const pair = createPairingToken();
+      const pairPayload = `${baseUrl}/api/auth/pair?token=${encodeURIComponent(pair.token)}`;
+      const apkUrl = `${baseUrl}/api/remote/apk?token=${encodeURIComponent(pair.token)}`;
+      const [pairQr, apkQr] = await Promise.all([
+        QRCode.toDataURL(pairPayload, { margin: 1, width: 220 }),
+        QRCode.toDataURL(apkUrl, { margin: 1, width: 220 }),
+      ]);
+      return sendJson(res, 200, {
+        ok: true,
+        baseUrl,
+        pairUrl: pairPayload,
+        apkUrl,
+        pairQr,
+        apkQr,
+        expiresAt: pair.expiresAt,
+        apkAvailable: fs.existsSync(APK_LATEST_FILE),
+      });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "QR generation failed." });
+    }
+  }
+  if (url.pathname === "/api/remote/apk" && req.method === "GET") {
+    if (!fs.existsSync(APK_LATEST_FILE)) {
+      return sendJson(res, 404, { ok: false, error: "Android APK has not been built yet." });
+    }
+    const st = fs.statSync(APK_LATEST_FILE);
+    let dlName = "WaltonERP-v1.0.0.apk";
+    try {
+      if (fs.existsSync(APK_META_FILE)) {
+        const meta = JSON.parse(fs.readFileSync(APK_META_FILE, "utf8"));
+        if (meta.fileName) dlName = meta.fileName;
+      }
+    } catch {}
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.android.package-archive",
+      "Content-Length": st.size,
+      "Content-Disposition": `attachment; filename="${dlName.replace(/["\\\r\n]/g, "_")}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store",
+    });
+    return fs.createReadStream(APK_LATEST_FILE).pipe(res);
+  }
+
   if (url.pathname === "/api/health") {
     loadDotEnv();
     return sendJson(res, 200, {
@@ -379,6 +761,18 @@ const server = http.createServer(async (req, res) => {
       time: new Date().toISOString(),
       taskFlowConfigured: Boolean((process.env.TASKFLOW_API_URL || "").trim() && (process.env.TASKFLOW_API_TOKEN || "").trim()),
     });
+  }
+
+  // Matrix Live Work Log (SSE + Ring Buffer)
+  if (url.pathname === "/api/logs" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, logs: getRecentLogs() });
+  }
+  if (url.pathname === "/api/logs/stream" && req.method === "GET") {
+    return attachLogStream(req, res);
+  }
+  if (url.pathname === "/api/logs/clear" && req.method === "POST") {
+    clearLogs();
+    return sendJson(res, 200, { ok: true });
   }
 
   if (url.pathname === "/api/product-quality/cellphone") {
@@ -402,7 +796,10 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/global-approvals" && req.method === "GET") {
     const data = readDataFile("global_approvals.json");
     if (!data) return sendJson(res, 404, { error: "global_approvals.json not found" });
-    return sendJson(res, 200, { ...data, queue: readGaQueue() });
+    const items = Array.isArray(data.items)
+      ? data.items.map((it) => ({ ...it, waConfirm: matchRecordInWhatsApp("global-approval", it) }))
+      : [];
+    return sendJson(res, 200, { ...data, items, queue: readGaQueue() });
   }
 
   // Global Approval Queue (supports approve, not_recommended, forward, upload)
@@ -472,23 +869,31 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/global-approvals/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const dryRun = body.dryRun !== false;
+      const dryRun = Boolean(body.dryRun);
       const queue = readGaQueue();
+      logWork("GA", dryRun ? "info" : "write", `Global Approval sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
       const result = await runGlobalApprovalSync({ queue, dryRun, headless: true });
+      const liveCodes = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.code))) : null;
       if (!dryRun) {
         const doneCodes = new Set(
           (result.results || [])
             .filter((r) => r.outcome === "submitted" || r.outcome === "not_found")
             .map((r) => String(r.code))
         );
-        const remaining = queue.filter((q) => !doneCodes.has(String(q.code)));
+        const remaining = queue.filter((q) => !doneCodes.has(String(q.code)) && (!liveCodes || liveCodes.has(String(q.code))));
         writeGaQueue(remaining);
+        result.remainingQueue = remaining;
+      } else if (liveCodes) {
+        const remaining = queue.filter((q) => liveCodes.has(String(q.code)));
+        if (remaining.length !== queue.length) writeGaQueue(remaining);
         result.remainingQueue = remaining;
       } else {
         result.remainingQueue = queue;
       }
+      logWork("GA", "ok", `Global Approval sync complete · ${(result.items || []).length} items · ${(result.remainingQueue || []).length} queued · ${result.pdfsCached || 0} PDF(s) cached`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("GA", "err", `Global Approval sync error: ${err.message || "failed"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "Global Approval sync failed." });
     }
   }
@@ -513,10 +918,27 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(DISC_SNAPSHOT_FILE)) {
       try { snap = JSON.parse(fs.readFileSync(DISC_SNAPSHOT_FILE, "utf8")); } catch {}
     }
-    return sendJson(res, 200, { ok: true, ...snap, queue: readJsonArray(DISC_QUEUE_FILE) });
+    const items = Array.isArray(snap.items)
+      ? snap.items.map((it) => ({ ...it, waConfirm: matchRecordInWhatsApp("discount", it) }))
+      : [];
+    let queue = readJsonArray(DISC_QUEUE_FILE);
+    if (snap.updatedAt && queue.length > 0) {
+      const liveSrs = new Set(items.map((it) => String(it.sr)));
+      const pruned = queue.filter((q) => liveSrs.has(String(q.sr)));
+      if (pruned.length !== queue.length) {
+        writeJsonArray(DISC_QUEUE_FILE, pruned);
+        queue = pruned;
+      }
+    }
+    return sendJson(res, 200, { ok: true, ...snap, items, queue });
   }
   if (url.pathname === "/api/discounts/queue" && req.method === "GET") {
     return sendJson(res, 200, { ok: true, queue: readJsonArray(DISC_QUEUE_FILE) });
+  }
+  if (url.pathname === "/api/discounts/queue" && req.method === "DELETE") {
+    writeJsonArray(DISC_QUEUE_FILE, []);
+    logWork("DISC", "write", "Cleared entire Discount queue.");
+    return sendJson(res, 200, { ok: true, queue: [] });
   }
   if (url.pathname === "/api/discounts/queue" && req.method === "POST") {
     try {
@@ -549,19 +971,27 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/discounts/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const dryRun = body.dryRun !== false;
+      const dryRun = Boolean(body.dryRun);
       const queue = readJsonArray(DISC_QUEUE_FILE);
+      logWork("DISC", dryRun ? "info" : "write", `WCRM Discount sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
       const result = await runDiscountSync({ queue, dryRun, headless: true });
+      const liveSrs = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.sr))) : null;
       if (!dryRun) {
-        const doneSrs = new Set((result.results || []).filter((r) => r.outcome === "submitted").map((r) => String(r.sr)));
-        const remaining = queue.filter((q) => !doneSrs.has(String(q.sr)));
+        const doneSrs = new Set((result.results || []).filter((r) => r.outcome === "submitted" || r.outcome === "permission_blocked").map((r) => String(r.sr)));
+        const remaining = queue.filter((q) => !doneSrs.has(String(q.sr)) && (!liveSrs || liveSrs.has(String(q.sr))));
         writeJsonArray(DISC_QUEUE_FILE, remaining);
+        result.remainingQueue = remaining;
+      } else if (liveSrs) {
+        const remaining = queue.filter((q) => liveSrs.has(String(q.sr)));
+        if (remaining.length !== queue.length) writeJsonArray(DISC_QUEUE_FILE, remaining);
         result.remainingQueue = remaining;
       } else {
         result.remainingQueue = queue;
       }
+      logWork("DISC", "ok", `WCRM Discount sync complete · ${(result.items || []).length} rows · ${(result.remainingQueue || []).length} queued`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("DISC", "err", `Discount sync error: ${err.message || "failed"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "Discount sync failed." });
     }
   }
@@ -571,7 +1001,20 @@ const server = http.createServer(async (req, res) => {
     if (fs.existsSync(HRMS_SNAPSHOT_FILE)) {
       try { snap = JSON.parse(fs.readFileSync(HRMS_SNAPSHOT_FILE, "utf8")); } catch {}
     }
-    return sendJson(res, 200, { ok: true, ...snap, queue: readJsonArray(HRMS_QUEUE_FILE) });
+    let queue = readJsonArray(HRMS_QUEUE_FILE);
+    if (snap.updatedAt && Array.isArray(snap.items) && queue.length > 0) {
+      const liveRefs = new Set(snap.items.map((i) => String(i.refNo)));
+      const cleaned = queue.filter((q) => liveRefs.has(String(q.refNo)));
+      if (cleaned.length !== queue.length) {
+        writeJsonArray(HRMS_QUEUE_FILE, cleaned);
+        queue = cleaned;
+      }
+    }
+    return sendJson(res, 200, { ok: true, ...snap, queue });
+  }
+  if (url.pathname === "/api/hrms-approvals/queue" && req.method === "DELETE") {
+    writeJsonArray(HRMS_QUEUE_FILE, []);
+    return sendJson(res, 200, { ok: true, queue: [] });
   }
   if (url.pathname === "/api/hrms-approvals/queue" && req.method === "POST") {
     try {
@@ -606,19 +1049,31 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/hrms-approvals/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const dryRun = body.dryRun !== false;
+      const dryRun = Boolean(body.dryRun);
       const queue = readJsonArray(HRMS_QUEUE_FILE);
+      logWork("HRMS", dryRun ? "info" : "write", `HRMS sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
       const result = await runHrmsSync({ queue, dryRun });
+      const liveRefs = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.refNo))) : null;
       if (!dryRun) {
-        const doneRefs = new Set((result.results || []).filter((r) => r.outcome === "submitted").map((r) => String(r.refNo)));
-        const remaining = queue.filter((q) => !doneRefs.has(String(q.refNo)));
+        const doneRefs = new Set(
+          (result.results || [])
+            .filter((r) => r.outcome === "submitted" || r.outcome === "skipped")
+            .map((r) => String(r.refNo))
+        );
+        const remaining = queue.filter((q) => !doneRefs.has(String(q.refNo)) && (!liveRefs || liveRefs.has(String(q.refNo))));
         writeJsonArray(HRMS_QUEUE_FILE, remaining);
+        result.remainingQueue = remaining;
+      } else if (liveRefs) {
+        const remaining = queue.filter((q) => liveRefs.has(String(q.refNo)));
+        if (remaining.length !== queue.length) writeJsonArray(HRMS_QUEUE_FILE, remaining);
         result.remainingQueue = remaining;
       } else {
         result.remainingQueue = queue;
       }
+      logWork("HRMS", "ok", `HRMS sync complete · ${result.totalCount || 0} pending across ${(result.types || []).length} types · ${(result.remainingQueue || []).length} queued`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("HRMS", "err", `HRMS sync error: ${err.message || "failed"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "HRMS sync failed." });
     }
   }
@@ -687,6 +1142,23 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { ok: false, error: err.message || "Close failed." });
     }
   }
+  if (url.pathname === "/api/others/wp/close-before" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      let cutoffSec = Number(body.cutoffSec) || 0;
+      if (!cutoffSec && body.beforeDate) {
+        const s = String(body.beforeDate).trim();
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+06:00` : s;
+        cutoffSec = Math.floor(new Date(iso).getTime() / 1000);
+      }
+      const result = closeWpBefore(cutoffSec);
+      if (!result.ok) return sendJson(res, 400, result);
+      logWork("WP", "write", `Bulk closed ${result.totalClosed} WhatsApp items (${result.closedMentions} mentions, ${result.closedDirect} 1:1) before ${body.beforeDate || new Date(cutoffSec * 1000).toISOString().slice(0, 10)}`);
+      return sendJson(res, 200, { ...result, ...getWaStatus(), ok: true });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Bulk close failed." });
+    }
+  }
   if (url.pathname === "/api/others/wp/load-history" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
@@ -704,10 +1176,16 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
         return res.end("Media not found");
       }
-      res.writeHead(200, {
-        "Content-Type": found.mime || "image/jpeg",
+      const headers = {
+        "Content-Type": found.mime || (found.isDocument ? "application/octet-stream" : "image/jpeg"),
         "Cache-Control": "private, max-age=86400",
-      });
+      };
+      if (found.isDocument) {
+        const safeName = String(found.fileName || "document").replace(/["\\\r\n]/g, "_");
+        headers["Content-Disposition"] = `attachment; filename="${safeName}"`;
+        headers["X-Content-Type-Options"] = "nosniff";
+      }
+      res.writeHead(200, headers);
       return fs.createReadStream(found.filePath).pipe(res);
     } catch (err) {
       res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
@@ -776,6 +1254,242 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { ok: false, error: err.message || "Failed to save done state." });
     }
   }
+  // Dedicated Mail module (Hybrid Exchange EWS + Outlook Classic COM fallback)
+  if (url.pathname === "/api/mail" && req.method === "GET") {
+    return sendJson(res, 200, buildMailPayload());
+  }
+  if (url.pathname === "/api/mail/sync" && req.method === "POST") {
+    try {
+      const outlookSync = syncOutlookInbox({ maxItems: 250, maxSent: 150 });
+      return sendJson(res, 200, { ...buildMailPayload(), outlookSync });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Mail sync failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/test" && req.method === "POST") {
+    try {
+      const result = testMailConnection();
+      return sendJson(res, result.ok ? 200 : 502, result);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Mail test failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/message" && req.method === "GET") {
+    try {
+      const id = String(url.searchParams.get("id") || "").trim();
+      if (!id) return sendJson(res, 400, { ok: false, error: "Missing mail id." });
+      return sendJson(res, 200, getMailMessage(id));
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Failed to load message." });
+    }
+  }
+  if (url.pathname === "/api/mail/attachment" && req.method === "GET") {
+    try {
+      const id = String(url.searchParams.get("id") || "").trim();
+      if (!id) return sendJson(res, 400, { ok: false, error: "Missing attachment id." });
+      const att = getMailAttachment(id);
+      const buf = Buffer.from(att.contentBase64, "base64");
+      const safeName = String(att.name || "attachment.bin").replace(/["\\\r\n]/g, "_");
+      res.writeHead(200, {
+        "Content-Type": att.contentType || "application/octet-stream",
+        "Content-Length": buf.length,
+        "Content-Disposition": `attachment; filename="${safeName}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
+      });
+      res.end(buf);
+      return;
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Attachment download failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/read" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      if (!body.id) return sendJson(res, 400, { ok: false, error: "Missing mail id." });
+      const updated = setMailReadState(body.id, body.isRead !== false);
+      return sendJson(res, 200, { ...buildMailPayload(), updated });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Failed to update read state." });
+    }
+  }
+  if (url.pathname === "/api/mail/reply" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const result = replyToMail(body);
+      return sendJson(res, 200, result);
+    } catch (err) {
+      const code = /Missing|Invalid|required|empty/i.test(err.message || "") ? 400 : 500;
+      return sendJson(res, code, { ok: false, error: err.message || "Reply failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/send" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req, 18 * 1024 * 1024);
+      const result = sendNewMail(body);
+      return sendJson(res, 200, result);
+    } catch (err) {
+      const code = err.status || (/required|empty/i.test(err.message || "") ? 400 : 500);
+      return sendJson(res, code, { ok: false, error: err.message || "Send email failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/close" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const id = String(body.id || "").trim();
+      if (!id) return sendJson(res, 400, { ok: false, error: "Missing mail id." });
+      const closed = readMailClosedMap();
+      closed[id] = Math.floor(Date.now() / 1000);
+      writeMailClosedMap(closed);
+      return sendJson(res, 200, buildMailPayload());
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Close mail failed." });
+    }
+  }
+  if (url.pathname === "/api/mail/close-before" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      let cutoffSec = Number(body.cutoffSec) || 0;
+      if (!cutoffSec && body.beforeDate) {
+        const s = String(body.beforeDate).trim();
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+06:00` : s;
+        cutoffSec = Math.floor(new Date(iso).getTime() / 1000);
+      }
+      if (!Number.isFinite(cutoffSec) || cutoffSec <= 0) {
+        return sendJson(res, 400, { ok: false, error: "Invalid beforeDate or cutoffSec." });
+      }
+      const ol = readOutlookCache();
+      const closed = readMailClosedMap();
+      const nowSec = Math.floor(Date.now() / 1000);
+      let closedCount = 0;
+      for (const m of (Array.isArray(ol.items) ? ol.items : [])) {
+        const id = String(m.ewsId || m.entryId || `ol-${m.ts || 0}`);
+        const tsRaw = Number(m.ts) || 0;
+        const tsSec = tsRaw > 1e12 ? Math.floor(tsRaw / 1000) : tsRaw;
+        if (tsSec > 0 && tsSec < cutoffSec && !closed[id]) {
+          closed[id] = nowSec;
+          closedCount++;
+        }
+      }
+      writeMailClosedMap(closed);
+      logWork("MAIL", "write", `Bulk closed ${closedCount} emails before ${body.beforeDate || new Date(cutoffSec * 1000).toISOString().slice(0, 10)}`);
+      return sendJson(res, 200, { ...buildMailPayload(), closedCount });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Bulk close mail failed." });
+    }
+  }
+
+  // Follow-Up People (Overdue Tracker across ALL WP Groups + Mail)
+  if (url.pathname === "/api/follow-up" && req.method === "GET") {
+    const overdueHoursDefault = Number(url.searchParams.get("overdueHours")) || 24;
+    const strictQuotedReply = url.searchParams.get("strictQuoted") !== "0";
+    const includeCcMail = url.searchParams.get("includeCc") === "1";
+    return sendJson(res, 200, computeFollowUpReport({ overdueHoursDefault, strictQuotedReply, includeCcMail }));
+  }
+  if (url.pathname === "/api/follow-up/sync" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const outlookSync = syncOutlookInbox({ maxItems: 250, maxSent: 150 });
+      const waMaps = await refreshGroupParticipantMaps();
+      const report = computeFollowUpReport({
+        overdueHoursDefault: Number(body.overdueHours) || 24,
+        strictQuotedReply: body.strictQuoted !== false,
+        includeCcMail: Boolean(body.includeCc),
+      });
+      logWork("FOLLOWUP", "ok", `Follow-Up synced · ${report.summary.overdueCount} overdue (${report.summary.wpOverdue} WP, ${report.summary.mailOverdue} Mail)`);
+      return sendJson(res, 200, { ...report, outlookSync, waMaps });
+    } catch (err) {
+      logWork("FOLLOWUP", "err", `Follow-Up sync error: ${err?.message || "failed"}`);
+      return sendJson(res, 500, { ok: false, error: err.message || "Follow-Up sync failed." });
+    }
+  }
+  if (url.pathname === "/api/follow-up/people" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const entry = addFollowUpPerson(body);
+      const report = computeFollowUpReport();
+      return sendJson(res, 200, { ...report, entry });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Failed to add person." });
+    }
+  }
+  if (url.pathname.startsWith("/api/follow-up/people/") && req.method === "PATCH") {
+    try {
+      const id = decodeURIComponent(url.pathname.slice("/api/follow-up/people/".length));
+      const body = await readJsonBody(req);
+      const entry = updateFollowUpPerson(id, body);
+      const report = computeFollowUpReport();
+      return sendJson(res, 200, { ...report, entry });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Failed to update person." });
+    }
+  }
+  if (url.pathname.startsWith("/api/follow-up/people/") && req.method === "DELETE") {
+    try {
+      const id = decodeURIComponent(url.pathname.slice("/api/follow-up/people/".length));
+      deleteFollowUpPerson(id);
+      return sendJson(res, 200, computeFollowUpReport());
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Failed to delete person." });
+    }
+  }
+  if (url.pathname === "/api/follow-up/dismiss" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      dismissFollowUpItem(body.itemKey);
+      return sendJson(res, 200, computeFollowUpReport({
+        overdueHoursDefault: Number(body.overdueHours) || 24,
+        strictQuotedReply: body.strictQuoted !== false,
+        includeCcMail: Boolean(body.includeCc),
+      }));
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Failed to resolve item." });
+    }
+  }
+  if (url.pathname === "/api/follow-up/ai-check" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = await evaluateFollowUpWithAi({
+        itemKeys: Array.isArray(body.itemKeys) ? body.itemKeys : null,
+        force: body.force === true,
+        limit: Number(body.limit) || 40,
+        autoClose: Boolean(body.autoClose),
+        overdueHoursDefault: Number(body.overdueHours) || 24,
+        strictQuotedReply: body.strictQuoted !== false,
+        includeCcMail: Boolean(body.includeCc),
+      });
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "AI evaluation failed." });
+    }
+  }
+  if (url.pathname === "/api/follow-up/dismiss-ai-done" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const result = dismissAiDoneItems({
+        minConfidence: Number(body.minConfidence) || 75,
+        includeFyi: body.includeFyi !== false,
+        overdueHoursDefault: Number(body.overdueHours) || 24,
+        strictQuotedReply: body.strictQuoted !== false,
+        includeCcMail: Boolean(body.includeCc),
+      });
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Failed to close AI-done items." });
+    }
+  }
+
+  // Auto-login launcher for Supporting Links (persistent Edge profile + encrypted credentials)
+  if (url.pathname === "/api/open-portal" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const result = await openPortalWithAutoLogin({ key: body.key || "", url: body.url || "" });
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Failed to open portal." });
+    }
+  }
+
   const ttIdMatch = url.pathname.match(/^\/api\/top-tier\/([^/]+)$/);
   if (ttIdMatch && req.method === "PUT") {
     try {
@@ -945,8 +1659,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/oracle/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const dryRun = body.dryRun !== false; // default safe Dry Run = true
+      const dryRun = Boolean(body.dryRun); // default Read + Write (LIVE)
       const queue = readOracleQueue();
+      logWork("ORACLE", dryRun ? "info" : "write", `Oracle sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
       const result = await runOracleSync({ queue, dryRun, headless: true });
       if (!dryRun) {
         const doneIds = new Set(
@@ -960,8 +1675,10 @@ const server = http.createServer(async (req, res) => {
       } else {
         result.remainingQueue = queue;
       }
+      logWork("ORACLE", "ok", `Oracle sync complete · ${result.openCount ?? (result.items || []).length} open · ${(result.remainingQueue || []).length} queued`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("ORACLE", "err", `Oracle sync error: ${err.message || "failed"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "Oracle sync failed." });
     }
   }
@@ -987,10 +1704,184 @@ const server = http.createServer(async (req, res) => {
     return sendJson(res, 200, { ok: true, ...getWebsCredentialStatus() });
   }
 
+  // Mail (Exchange EWS) Credentials (encrypted locally)
+  if (url.pathname === "/api/credentials/mail" && req.method === "GET") {
+    return sendJson(res, 200, getMailCredentialStatus());
+  }
+  if (url.pathname === "/api/credentials/mail" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const status = saveMailCredential({
+        serverUrl: body.serverUrl,
+        email: body.email,
+        username: body.username,
+        password: body.password,
+      });
+      return sendJson(res, 200, { ok: true, ...status });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/credentials/mail" && req.method === "DELETE") {
+    clearMailCredential();
+    return sendJson(res, 200, { ok: true, ...getMailCredentialStatus() });
+  }
+
+  // Gemini API Key Credentials (encrypted locally)
+  if (url.pathname === "/api/credentials/gemini" && req.method === "GET") {
+    return sendJson(res, 200, getGeminiCredentialStatus());
+  }
+  if (url.pathname === "/api/credentials/gemini" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      if (!body.apiKey || !String(body.apiKey).trim()) {
+        return sendJson(res, 400, { ok: false, error: "Gemini API key is required." });
+      }
+      const status = saveGeminiCredential(body.apiKey);
+      return sendJson(res, 200, { ok: true, ...status });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/credentials/gemini" && req.method === "DELETE") {
+    clearGeminiCredential();
+    return sendJson(res, 200, { ok: true, ...getGeminiCredentialStatus() });
+  }
+
+  // Pulse AI (Gemini ERP Chatbot)
+  if (url.pathname === "/api/pulse/state" && req.method === "GET") {
+    const store = readPulseStore();
+    return sendJson(res, 200, {
+      ok: true,
+      ...store,
+      models: PULSE_MODELS,
+      credential: getGeminiCredentialStatus(),
+    });
+  }
+  if (url.pathname === "/api/pulse/chats" && req.method === "POST") {
+    return sendJson(res, 200, { ok: true, ...createPulseChat() });
+  }
+  if (url.pathname === "/api/pulse/chats" && req.method === "DELETE") {
+    let id = url.searchParams.get("id") || "";
+    if (!id) {
+      try {
+        const body = await readJsonBody(req);
+        id = body?.id || "";
+      } catch {}
+    }
+    return sendJson(res, 200, { ok: true, ...deletePulseChat(id) });
+  }
+  if (url.pathname === "/api/pulse/chats/clear" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, { ok: true, ...clearPulseChat(body?.id) });
+    } catch (err) {
+      return sendJson(res, err.status || 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/pulse/feedback" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const r = updatePulseFeedback(body?.chatId, body?.messageId, body?.feedback);
+      return sendJson(res, r.ok ? 200 : 404, r);
+    } catch (err) {
+      return sendJson(res, err.status || 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/pulse/settings" && req.method === "PUT") {
+    try {
+      const body = await readJsonBody(req);
+      const settings = updatePulseSettings(body || {});
+      return sendJson(res, 200, { ok: true, settings });
+    } catch (err) {
+      return sendJson(res, err.status || 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/pulse/chat" && req.method === "POST") {
+    let body;
+    try {
+      body = await readJsonBody(req, 20_000_000);
+    } catch (err) {
+      return sendJson(res, err.status || 400, { ok: false, error: err.message });
+    }
+
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "Access-Control-Allow-Origin": "*",
+    });
+    const sendSse = (payload) => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`data: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    const ac = new AbortController();
+    req.on("close", () => {
+      if (!res.writableEnded) ac.abort();
+    });
+
+    try {
+      await streamPulseReply({
+        chatId: body.chatId,
+        prompt: body.prompt,
+        attachments: body.attachments,
+        modelKey: body.modelKey,
+        tone: body.tone,
+        erpContextEnabled: body.erpContextEnabled,
+        customInstructions: body.customInstructions,
+        regenerate: Boolean(body.regenerate),
+        signal: ac.signal,
+        onEvent: (evt) => sendSse(evt),
+      });
+    } catch (err) {
+      sendSse({ type: "error", error: err?.message || "Gemini request failed." });
+    } finally {
+      if (!res.writableEnded) res.end();
+    }
+    return;
+  }
+
+  // WhatsApp Prior-Discussion Search & AI Deep Check (Discount / Global Approval / Move Order)
+  if (url.pathname === "/api/wa/search" && req.method === "GET") {
+    const q = url.searchParams.get("q") || "";
+    const limit = Math.min(30, Math.max(1, Number(url.searchParams.get("limit")) || 15));
+    const resData = searchWhatsAppMessages(q, limit);
+    logWork("WA", "info", `Search "${q}" → ${resData.count || 0} match(es)`);
+    return sendJson(res, 200, { ok: true, ...resData });
+  }
+  if (url.pathname === "/api/wa/check-item" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const kind = String(body.kind || "discount").trim();
+      const item = body.item || {};
+      const query = String(body.query || "").trim();
+      const useAi = Boolean(body.useAi);
+      let result;
+      if (query) {
+        result = searchWhatsAppMessages(query, 15);
+        logWork("WA", "info", `[${kind}] Manual search "${query}" → ${result.count || 0} match(es)`);
+      } else if (useAi) {
+        logWork("PULSE", "info", `AI Deep Check scanning WhatsApp for ${kind} (${item.code || item.moveOrderNo || item.sr || item.reqId || ""})`);
+        result = await deepAiCheckWhatsApp(kind, item);
+        logWork("PULSE", "ok", `AI Deep Check complete → ${result.count || 0} match(es)`);
+      } else {
+        result = matchRecordInWhatsApp(kind, item);
+      }
+      return sendJson(res, 200, { ok: true, ...result });
+    } catch (err) {
+      logWork("WA", "err", `WhatsApp lookup error: ${err?.message || "failed"}`);
+      return sendJson(res, 500, { ok: false, error: err?.message || "WhatsApp lookup failed." });
+    }
+  }
+
   // Move Orders Snapshot & Queue
   if (url.pathname === "/api/move-orders" && req.method === "GET") {
     const data = readDataFile("move_orders.json") || { updatedAt: null, source: "WEBS", items: [] };
-    return sendJson(res, 200, { ...data, queue: readMoveOrderQueue() });
+    const items = Array.isArray(data.items)
+      ? data.items.map((it) => ({ ...it, waConfirm: matchRecordInWhatsApp("move-order", it) }))
+      : [];
+    return sendJson(res, 200, { ...data, items, queue: readMoveOrderQueue() });
   }
   if (url.pathname === "/api/move-orders/queue" && req.method === "GET") {
     return sendJson(res, 200, { ok: true, queue: readMoveOrderQueue() });
@@ -1029,8 +1920,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/move-orders/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const dryRun = body.dryRun !== false;
+      const dryRun = Boolean(body.dryRun);
       const queue = readMoveOrderQueue();
+      logWork("MO", dryRun ? "info" : "write", `WEBS Move Order sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
       const result = await runWebsMoveOrderSync({ queue, dryRun, headless: true });
       if (!dryRun) {
         const doneNos = new Set(
@@ -1042,8 +1934,10 @@ const server = http.createServer(async (req, res) => {
       } else {
         result.remainingQueue = queue;
       }
+      logWork("MO", "ok", `WEBS Move Order sync complete · ${(result.items || []).length} open · ${(result.remainingQueue || []).length} queued`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("MO", "err", `WEBS Move Order sync error: ${err.message || "failed"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "WEBS Move Order sync failed." });
     }
   }
@@ -1051,9 +1945,16 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/sync/product-quality" && req.method === "POST") {
     try {
       const skipDownload = url.searchParams.get("local") === "1";
+      logWork("PQ", "info", `Syncing Product Quality snapshots (${skipDownload ? "local" : "Google Drive"})...`);
       const result = syncProductQuality({ download: !skipDownload });
+      if (result.usedLocalCache) {
+        logWork("PQ", "warn", `Product Quality refreshed from local cache (${result.cellphone?.models || 0} Cellphone · ${result.it?.categories || 0} IT) — ${result.warning || "offline"}`);
+      } else {
+        logWork("PQ", "ok", `Product Quality synced · ${result.cellphone?.models || 0} Cellphone · ${result.it?.categories || 0} IT categories`);
+      }
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("PQ", "err", `Product Quality sync error: ${err?.message || "failed"}`);
       return sendJson(res, 500, {
         ok: false,
         error: err && err.message ? err.message : "Failed to sync Product Quality snapshots from Google Drive.",
@@ -1077,9 +1978,12 @@ const server = http.createServer(async (req, res) => {
 
   if (url.pathname === "/api/sync/task-flow" && req.method === "POST") {
     try {
+      logWork("TF", "info", "Syncing Task Flow...");
       const result = await syncTaskFlow();
+      logWork("TF", "ok", `Task Flow synced · ${result.count || 0} tasks`);
       return sendJson(res, 200, result);
     } catch (err) {
+      logWork("TF", "err", `Task Flow sync error: ${err.message || "failed"}`);
       return sendJson(res, err.status || 502, { ok: false, error: err.message || "Failed to sync Task-Flow." });
     }
   }
@@ -1154,8 +2058,11 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(safePath).pipe(res);
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  console.log(`Unified Portal running at http://127.0.0.1:${PORT}`);
+const BIND_HOST = process.env.PORTAL_HOST || "0.0.0.0";
+server.listen(PORT, BIND_HOST, () => {
+  console.log(`Unified Portal running at http://127.0.0.1:${PORT} (bound ${BIND_HOST})`);
+  logWork("SYS", "ok", `PORTAL ENGINE ONLINE @ http://127.0.0.1:${PORT} (bound ${BIND_HOST} · remote auth gate armed)`);
   ensurePhonebookLoaded();
+  logWork("WA", "info", "Phonebook contact index loaded · resuming Baileys WhatsApp if linked...");
   autoResumeIfLinked();
 });

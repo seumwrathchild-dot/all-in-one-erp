@@ -2,6 +2,7 @@ const { chromium } = require("playwright-core");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptWebsCredentialInMemory } = require("./credentials");
+const { logWork } = require("./work_log");
 
 const HRMS_BASE = "https://hrms.waltonbd.com";
 const HRMS_LOGIN_URL = `${HRMS_BASE}/HRMS/`;
@@ -217,10 +218,16 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
 
   const results = [];
   try {
+    logWork("HRMS", "info", "Authenticating @ hrms.waltonbd.com...");
     await loginHrms(page, creds);
+    logWork("HRMS", "ok", `Authenticated as ${creds.username} · checking ${queue.length} queued item(s)`);
 
     // 1. Process queued actions (Dry Run by default!)
-    for (const q of queue) {
+    const pctOf = (i, n) => (n > 0 ? Math.round((i / n) * 100) : 100);
+    for (let qi = 0; qi < queue.length; qi++) {
+      const q = queue[qi];
+      const qIdx = qi + 1;
+      const qPct = pctOf(qIdx, queue.length);
       const refNo = String(q.refNo || "").trim();
       const action = String(q.action || "").trim().toLowerCase();
       const comment = String(q.comment || "").trim();
@@ -228,6 +235,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
       if (!refNo || !["approve", "deny"].includes(action)) continue;
 
       if (dryRun) {
+        logWork("HRMS", "info", `[${qIdx}/${queue.length} · ${qPct}%] [DRY RUN] Would ${action === "deny" ? "Deny" : "Recommend"} ${refNo}`);
         results.push({
           refNo,
           action,
@@ -237,7 +245,10 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
         continue;
       }
 
+      logWork("HRMS", "write", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} → Opening Details & clicking ${action === "deny" ? "#PROC_DEND (Deny)" : "#PROC_APRV (Recommend)"}`);
+
       if (!detailUrl) {
+        logWork("HRMS", "warn", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} → SKIPPED (missing Details URL)`);
         results.push({ refNo, action, outcome: "skipped", message: "Missing Details URL." });
         continue;
       }
@@ -248,6 +259,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
         const btnSel = action === "deny" ? "#PROC_DEND" : "#PROC_APRV";
         const btn = page.locator(btnSel).first();
         if (!(await btn.isVisible().catch(() => false))) {
+          logWork("HRMS", "warn", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} → SKIPPED (no approval button)`);
           results.push({
             refNo,
             action,
@@ -275,6 +287,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
         }, creds.username);
 
         if (verify.hasSuccess || verify.hasEmpApproved || !verify.hasAprvBtn) {
+          logWork("HRMS", "ok", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} verified ${action.toUpperCase()} on HRMS`);
           results.push({
             refNo,
             action,
@@ -282,6 +295,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
             message: verify.hasEmpApproved ? "Verified on HRMS approver table." : "Submitted.",
           });
         } else {
+          logWork("HRMS", "warn", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} clicked, but approval button still visible — check HRMS`);
           results.push({
             refNo,
             action,
@@ -290,6 +304,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
           });
         }
       } catch (err) {
+        logWork("HRMS", "err", `[${qIdx}/${queue.length} · ${qPct}%] ${refNo} error: ${err.message || "failed"}`);
         results.push({ refNo, action, outcome: "error", message: err.message || "Execution error." });
       }
     }
@@ -301,6 +316,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
     const notifPanel = page.locator(".panel", { hasText: "Notification Panel" }).first();
     const catLinks = notifPanel.locator(".panel .panel-heading a");
     const catCount = await catLinks.count();
+    logWork("HRMS", "info", `Scanning ${catCount} notification categories...`);
     const subQueues = [];
 
     for (let i = 0; i < catCount; i++) {
@@ -335,6 +351,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
         return out;
       }, targetId);
 
+      logWork("HRMS", "info", `[${i + 1}/${catCount} · ${pctOf(i + 1, catCount)}%] ${category} (${rows.length} queue link(s))`);
       for (const r of rows) {
         subQueues.push({ category, ...r, url: normUrl(r.href, HRMS_HOME_URL) });
       }
@@ -369,6 +386,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
     // Fetch Details pages in parallel batches of 6 for speed
     const BATCH = 6;
     const htmlByIdx = new Array(items.length).fill("");
+    logWork("HRMS", "info", `Found ${items.length} pending HRMS item(s) · fetching details...`);
     for (let i = 0; i < items.length; i += BATCH) {
       const slice = items.slice(i, i + BATCH);
       await Promise.all(
@@ -383,6 +401,9 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
           } catch {}
         })
       );
+      const done = Math.min(i + slice.length, items.length);
+      const refs = slice.map((x) => x.refNo).filter(Boolean);
+      logWork("HRMS", "info", `HRMS details [${done}/${items.length} · ${pctOf(done, items.length)}%] (${refs.slice(0, 3).join(", ")}${refs.length > 3 ? "…" : ""})`);
     }
 
     // Parse Details HTML sequentially on scratch parsePage
@@ -425,6 +446,7 @@ async function runHrmsSync({ queue = [], dryRun = true } = {}) {
     };
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.writeFileSync(HRMS_SNAPSHOT, JSON.stringify(snapshot, null, 2), "utf8");
+    logWork("HRMS", "ok", `HRMS sync complete · ${finalItems.length} pending · ${results.length}/${queue.length} queued processed`);
 
     return { ...snapshot, dryRun, results };
   } finally {
