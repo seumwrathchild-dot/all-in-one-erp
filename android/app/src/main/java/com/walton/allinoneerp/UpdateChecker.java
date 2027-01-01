@@ -23,75 +23,143 @@ import java.net.URL;
 
 public class UpdateChecker {
 
-    public static void checkForUpdate(Activity activity, boolean silentIfLatest) {
-        new Thread(() -> {
-            HttpURLConnection conn = null;
-            try {
-                String apiUrl = "https://api.github.com/repos/" + BuildConfig.GITHUB_REPO + "/releases/latest";
-                conn = (HttpURLConnection) new URL(apiUrl).openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(8000);
-                conn.setRequestProperty("Accept", "application/vnd.github+json");
-                conn.setRequestProperty("User-Agent", "WaltonERP-Android/" + BuildConfig.VERSION_NAME);
+    private static class ReleaseInfo {
+        final String version;
+        final String apkUrl;
+        final String notes;
+        ReleaseInfo(String version, String apkUrl, String notes) {
+            this.version = version;
+            this.apkUrl = apkUrl;
+            this.notes = notes;
+        }
+    }
 
-                int code = conn.getResponseCode();
-                if (code == 404) {
-                    if (!silentIfLatest) {
-                        activity.runOnUiThread(() ->
-                            Toast.makeText(activity, "No GitHub release published yet (current v" + BuildConfig.VERSION_NAME + ")", Toast.LENGTH_SHORT).show()
-                        );
+    /**
+     * Checks https://github.com/<repo>/releases/latest via HTTP redirect (no API rate limit).
+     * Returns null if unable to determine the tag from redirect headers.
+     */
+    private static ReleaseInfo fetchViaRedirect() {
+        HttpURLConnection conn = null;
+        try {
+            String webUrl = "https://github.com/" + BuildConfig.GITHUB_REPO + "/releases/latest";
+            conn = (HttpURLConnection) new URL(webUrl).openConnection();
+            conn.setInstanceFollowRedirects(false);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("User-Agent", "WaltonERP-Android/" + BuildConfig.VERSION_NAME);
+
+            int code = conn.getResponseCode();
+            String loc = conn.getHeaderField("Location");
+            if ((code == 301 || code == 302 || code == 303 || code == 307 || code == 308) && loc != null) {
+                int tagIdx = loc.indexOf("/releases/tag/");
+                if (tagIdx != -1) {
+                    String rawTag = loc.substring(tagIdx + "/releases/tag/".length()).trim();
+                    int qIdx = rawTag.indexOf('?');
+                    if (qIdx >= 0) rawTag = rawTag.substring(0, qIdx);
+                    int hIdx = rawTag.indexOf('#');
+                    if (hIdx >= 0) rawTag = rawTag.substring(0, hIdx);
+                    if (!rawTag.isEmpty()) {
+                        String ver = rawTag.replaceFirst("^[vV]", "").trim();
+                        String apkUrl = "https://github.com/" + BuildConfig.GITHUB_REPO
+                                + "/releases/download/" + rawTag + "/"
+                                + BuildConfig.APK_PREFIX + "v" + ver + ".apk";
+                        return new ReleaseInfo(ver, apkUrl, "New update ready from GitHub Releases.");
                     }
-                    return;
                 }
-                if (code < 200 || code >= 300) {
-                    if (!silentIfLatest) {
-                        activity.runOnUiThread(() ->
-                            Toast.makeText(activity, "Update check failed (HTTP " + code + ")", Toast.LENGTH_SHORT).show()
-                        );
+            }
+        } catch (Exception ignored) {
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return null;
+    }
+
+    /**
+     * Fallback to GitHub REST API if the redirect check does not return a tag.
+     */
+    private static ReleaseInfo fetchViaApi(Activity activity, boolean silentIfLatest) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            String apiUrl = "https://api.github.com/repos/" + BuildConfig.GITHUB_REPO + "/releases/latest";
+            conn = (HttpURLConnection) new URL(apiUrl).openConnection();
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setRequestProperty("Accept", "application/vnd.github+json");
+            conn.setRequestProperty("User-Agent", "WaltonERP-Android/" + BuildConfig.VERSION_NAME);
+
+            int code = conn.getResponseCode();
+            if (code == 404) {
+                if (!silentIfLatest) {
+                    activity.runOnUiThread(() ->
+                        Toast.makeText(activity, "No GitHub release published yet (current v" + BuildConfig.VERSION_NAME + ")", Toast.LENGTH_SHORT).show()
+                    );
+                }
+                return null;
+            }
+            if (code < 200 || code >= 300) {
+                if (!silentIfLatest) {
+                    activity.runOnUiThread(() ->
+                        Toast.makeText(activity, "Update check failed (HTTP " + code + ")", Toast.LENGTH_SHORT).show()
+                    );
+                }
+                return null;
+            }
+
+            BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+
+            JSONObject rel = new JSONObject(sb.toString());
+            String tag = rel.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
+            String notes = rel.optString("body", "New update available.").trim();
+            if (notes.length() > 400) notes = notes.substring(0, 400) + "...";
+
+            String apkUrl = "";
+            JSONArray assets = rel.optJSONArray("assets");
+            if (assets != null) {
+                String prefix = BuildConfig.APK_PREFIX.toLowerCase();
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.getJSONObject(i);
+                    String lower = a.optString("name", "").toLowerCase();
+                    if (lower.endsWith(".apk") && lower.startsWith(prefix)) {
+                        apkUrl = a.optString("browser_download_url", "");
+                        break;
                     }
-                    return;
                 }
-
-                BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = br.readLine()) != null) sb.append(line);
-                br.close();
-
-                JSONObject rel = new JSONObject(sb.toString());
-                String tag = rel.optString("tag_name", "").replaceFirst("^[vV]", "").trim();
-                String notes = rel.optString("body", "New update available.").trim();
-                if (notes.length() > 400) notes = notes.substring(0, 400) + "...";
-
-                String apkUrl = "";
-                JSONArray assets = rel.optJSONArray("assets");
-                if (assets != null) {
-                    String prefix = BuildConfig.APK_PREFIX.toLowerCase();
+                if (apkUrl.isEmpty()) {
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
-                        String name = a.optString("name", "");
-                        String lower = name.toLowerCase();
-                        if (lower.endsWith(".apk") && lower.startsWith(prefix)) {
+                        String lower = a.optString("name", "").toLowerCase();
+                        if (lower.endsWith(".apk")) {
                             apkUrl = a.optString("browser_download_url", "");
                             break;
                         }
                     }
-                    if (apkUrl.isEmpty()) {
-                        for (int i = 0; i < assets.length(); i++) {
-                            JSONObject a = assets.getJSONObject(i);
-                            String lower = a.optString("name", "").toLowerCase();
-                            if (lower.endsWith(".apk")) {
-                                apkUrl = a.optString("browser_download_url", "");
-                                break;
-                            }
-                        }
-                    }
+                }
+            }
+            return new ReleaseInfo(tag, apkUrl, notes);
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    public static void checkForUpdate(Activity activity, boolean silentIfLatest) {
+        new Thread(() -> {
+            try {
+                // 1) Primary: rate-limit-free GitHub web redirect
+                ReleaseInfo info = fetchViaRedirect();
+                // 2) Fallback: GitHub REST API (if redirect didn't resolve)
+                if (info == null) {
+                    info = fetchViaApi(activity, silentIfLatest);
+                    if (info == null) return;
                 }
 
-                if (!apkUrl.isEmpty() && isNewerVersion(tag, BuildConfig.VERSION_NAME)) {
-                    final String dlUrl = apkUrl;
-                    final String newVer = tag;
-                    final String relNotes = notes;
+                if (!info.apkUrl.isEmpty() && isNewerVersion(info.version, BuildConfig.VERSION_NAME)) {
+                    final String dlUrl = info.apkUrl;
+                    final String newVer = info.version;
+                    final String relNotes = info.notes;
                     activity.runOnUiThread(() -> new AlertDialog.Builder(activity)
                         .setTitle("Update Available: v" + newVer)
                         .setMessage("Current: v" + BuildConfig.VERSION_NAME + "\n\n" + relNotes)
@@ -109,8 +177,6 @@ public class UpdateChecker {
                         Toast.makeText(activity, "Update check error: " + e.getMessage(), Toast.LENGTH_SHORT).show()
                     );
                 }
-            } finally {
-                if (conn != null) conn.disconnect();
             }
         }).start();
     }
