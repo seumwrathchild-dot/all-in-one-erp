@@ -342,8 +342,44 @@ function hoursAgoFromTs(tsSec) {
   return Math.max(0, Math.round((Date.now() - ms) / 3600000));
 }
 
+function resolveLidDisplayName(digits) {
+  const byLid = store.contactNames[`${digits}@lid`];
+  if (byLid) return byLid;
+  const byJid = store.contactNames[`${digits}@s.whatsapp.net`];
+  if (byJid) return byJid;
+  const byPhone = lookupNameByPhone(digits);
+  if (byPhone) return byPhone;
+  const mappedPhone = (store.lidToPhone || {})[digits];
+  if (mappedPhone) {
+    const cleanPhone = String(mappedPhone).split("@")[0].split(":")[0].replace(/\D/g, "");
+    const mappedName =
+      store.contactNames[`${cleanPhone}@s.whatsapp.net`] ||
+      store.contactNames[`${cleanPhone}@lid`] ||
+      lookupNameByPhone(cleanPhone) ||
+      store.chats?.[`${cleanPhone}@s.whatsapp.net`]?.name ||
+      "";
+    if (mappedName) return mappedName;
+    if (cleanPhone) return `+${cleanPhone}`;
+  }
+  return "";
+}
+
 function displayNameFor(jid, fallback = "") {
   if (isGroupJid(jid)) return store.groupNames[jid] || fallback || jid;
+  if (String(jid || "").endsWith("@lid")) {
+    const digits = String(jid).split("@")[0].split(":")[0].replace(/\D/g, "");
+    const mappedPhone = (store.lidToPhone || {})[digits];
+    if (mappedPhone) {
+      const cleanPhone = String(mappedPhone).split("@")[0].split(":")[0].replace(/\D/g, "");
+      const saved =
+        store.contactNames[jid] ||
+        store.contactNames[`${cleanPhone}@s.whatsapp.net`] ||
+        store.contactNames[`${cleanPhone}@lid`] ||
+        fallback ||
+        "";
+      return formatContactDisplay(`${cleanPhone}@s.whatsapp.net`, saved);
+    }
+  }
   const savedName = store.contactNames[jid] || fallback || "";
   return formatContactDisplay(jid, savedName);
 }
@@ -407,12 +443,8 @@ function formatMentionTokens(text) {
     if ((myLid && digits === myLid) || (myPhone && digits === myPhone)) {
       return `@${ownLabel}`;
     }
-    const byLid = store.contactNames[`${digits}@lid`];
-    if (byLid) return `@${byLid}`;
-    const byJid = store.contactNames[`${digits}@s.whatsapp.net`];
-    if (byJid) return `@${byJid}`;
-    const byPhone = lookupNameByPhone(digits);
-    if (byPhone) return `@${byPhone}`;
+    const resolved = resolveLidDisplayName(digits);
+    if (resolved) return `@${resolved}`;
     return match;
   });
 }
@@ -707,12 +739,16 @@ function buildOthersSnapshot() {
         ts: m.ts || 0,
         mediaUrl: m.mediaUrl || "",
         thumbUrl: m.thumbUrl || "",
+        fileUrl: m.fileUrl || "",
+        fileName: m.fileName || "",
+        fileSize: Number(m.fileSize) || 0,
         isTagged: true,
         hasRealKey: true,
       });
     }
     return {
       id: `bailey-m-${m.id}`,
+      msgId: m.id,
       groupJid: m.groupJid,
       group: store.groupNames[m.groupJid] || m.groupJid,
       sender: resolvedSender,
@@ -1237,6 +1273,58 @@ function refreshOthersSnapshotNow() {
   return { ok: true, ...writeOthersSnapshot() };
 }
 
+async function sendWaText(jidOrPhone, text) {
+  const cleanText = String(text || "").trim();
+  if (!cleanText) throw new Error("Message text is empty.");
+  if (!sock || !status.connected) {
+    throw new Error("WhatsApp (Baileys) is not connected right now.");
+  }
+  let target = String(jidOrPhone || "").trim();
+  if (!target) throw new Error("Missing WhatsApp recipient JID or phone number.");
+  if (!target.includes("@")) {
+    const digits = target.replace(/\D/g, "");
+    if (!digits) throw new Error("Invalid WhatsApp phone number.");
+    target = `${digits}@s.whatsapp.net`;
+  }
+  const sent = await sock.sendMessage(target, { text: cleanText });
+  const tsSec = Math.floor(Date.now() / 1000);
+  try {
+    if (!store.chats) store.chats = {};
+    if (!store.chats[target]) {
+      store.chats[target] = {
+        jid: target,
+        isGroup: target.endsWith("@g.us"),
+        name: (store.groupNames || {})[target] || (store.contactNames || {})[target] || target.split("@")[0],
+        messages: [],
+      };
+    }
+    const msgObj = {
+      id: sent?.key?.id || `local-${Date.now()}`,
+      fromMe: true,
+      sender: "You",
+      text: cleanText,
+      ts: tsSec,
+    };
+    const arr = Array.isArray(store.chats[target].messages) ? store.chats[target].messages : [];
+    arr.push(msgObj);
+    store.chats[target].messages = arr.slice(-80);
+    store.chats[target].lastMessage = cleanText;
+    store.chats[target].ts = tsSec;
+    store.chats[target].unread = false;
+    store.updatedAt = new Date().toISOString();
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), "utf8");
+    writeOthersSnapshot();
+  } catch {}
+  return {
+    ok: true,
+    jid: target,
+    messageId: sent?.key?.id || "",
+    text: cleanText,
+    ts: tsSec,
+  };
+}
+
 function autoResumeIfLinked() {
   if (hasBaileysAuth()) {
     startWaConnection().catch(() => {});
@@ -1256,5 +1344,6 @@ module.exports = {
   resolveAndGetMediaFile,
   refreshGroupParticipantMaps,
   getStoreSnapshot,
+  sendWaText,
   autoResumeIfLinked,
 };

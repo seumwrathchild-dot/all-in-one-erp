@@ -38,19 +38,28 @@ const QRCode = require("qrcode");
 const {
   isLocalRequest,
   isAuthenticated,
+  getClientIp,
   buildSessionCookieHeader,
+  buildCookieHeaderForToken,
   buildClearCookieHeader,
   createPairingToken,
   redeemPairingToken,
+  createDeviceRequest,
+  getDeviceRequestStatus,
+  listDeviceRequests,
+  approveDeviceRequest,
+  denyDeviceRequest,
+  revokeApprovedDevice,
   checkRateLimit,
   recordFailedAttempt,
   clearFailedAttempts,
   enforceRemoteAuth,
 } = require("./auth_gate");
-const { getVpnStatus, connectVpn, disconnectVpn } = require("./vpn_worker");
+const { getVpnStatus, connectVpn, disconnectVpn, ensureOfficeVpnConnected } = require("./vpn_worker");
 const { getLanUrls, getTunnelStatus, startTunnel, stopTunnel } = require("./tunnel_worker");
 const APK_DIR = path.join(__dirname, "data", "apk");
 const APK_LATEST_FILE = path.join(APK_DIR, "WaltonERP-latest.apk");
+const PULSE_APK_LATEST_FILE = path.join(APK_DIR, "PulseAI-latest.apk");
 const APK_META_FILE = path.join(APK_DIR, "version.json");
 const {
   PULSE_MODELS,
@@ -79,6 +88,7 @@ const {
   loadEarlierHistory,
   resolveAndGetMediaFile,
   refreshGroupParticipantMaps,
+  sendWaText,
   autoResumeIfLinked,
 } = require("./whatsapp_baileys");
 const {
@@ -86,6 +96,7 @@ const {
   updateFollowUpPerson,
   deleteFollowUpPerson,
   dismissFollowUpItem,
+  dismissFollowUpBefore,
   computeFollowUpReport,
   evaluateFollowUpWithAi,
   dismissAiDoneItems,
@@ -603,6 +614,71 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
+  // Push Device-Approval Flow (replaces QR pairing for phone apps)
+  if (url.pathname === "/api/auth/device-request" && req.method === "POST") {
+    const rl = checkRateLimit(req);
+    if (!rl.allowed) return sendJson(res, 429, { ok: false, error: `Too many requests. Retry in ${rl.retryAfterSec}s.` });
+    try {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const entry = createDeviceRequest({
+        deviceName: body.deviceName || "Android Phone",
+        appType: body.appType || "erp",
+        ip: getClientIp(req),
+      });
+      logWork("SYS", "write", `Phone access request: ${entry.deviceName} (${entry.appType.toUpperCase()}) · Code ${entry.code}`);
+      return sendJson(res, 200, { ok: true, ...entry });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Request failed." });
+    }
+  }
+  if (url.pathname === "/api/auth/device-request/status" && req.method === "GET") {
+    const id = url.searchParams.get("id") || "";
+    const st = getDeviceRequestStatus(id);
+    if (!st) return sendJson(res, 404, { ok: false, error: "Request not found or expired." });
+    if (st.status === "approved" && st.token) {
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Set-Cookie": buildCookieHeaderForToken(req, st.token),
+        "Cache-Control": "no-store",
+      });
+      return res.end(JSON.stringify({ ok: true, ...st }));
+    }
+    return sendJson(res, 200, { ok: true, ...st });
+  }
+  if (url.pathname === "/api/auth/device-requests" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, ...listDeviceRequests() });
+  }
+  if (/^\/api\/auth\/device-requests\/[^/]+\/approve$/.test(url.pathname) && req.method === "POST") {
+    try {
+      const id = decodeURIComponent(url.pathname.split("/")[4]);
+      const out = approveDeviceRequest(id);
+      logWork("SYS", "ok", `Approved phone device: ${out.deviceName} (${out.appType.toUpperCase()})`);
+      return sendJson(res, 200, { ...out, ...listDeviceRequests() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Approve failed." });
+    }
+  }
+  if (/^\/api\/auth\/device-requests\/[^/]+\/deny$/.test(url.pathname) && req.method === "POST") {
+    try {
+      const id = decodeURIComponent(url.pathname.split("/")[4]);
+      const out = denyDeviceRequest(id);
+      logWork("SYS", "warn", `Denied phone access request: ${id}`);
+      return sendJson(res, 200, { ...out, ...listDeviceRequests() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Deny failed." });
+    }
+  }
+  if (url.pathname.startsWith("/api/auth/devices/") && req.method === "DELETE") {
+    try {
+      const deviceId = decodeURIComponent(url.pathname.slice("/api/auth/devices/".length));
+      const out = revokeApprovedDevice(deviceId);
+      logWork("SYS", "write", `Revoked phone device: ${out.deviceName}`);
+      return sendJson(res, 200, { ...out, ...listDeviceRequests() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Revoke failed." });
+    }
+  }
+
   // Remote PIN & Tunnel Token credentials
   if (url.pathname === "/api/credentials/remote-pin" && req.method === "GET") {
     return sendJson(res, 200, { ok: true, ...getRemoteAuthStatus(), tunnelToken: getTunnelTokenStatus() });
@@ -672,11 +748,11 @@ const server = http.createServer(async (req, res) => {
 
   // Remote access, HTTPS tunnel, Phone QR Pairing & Android APK download
   if (url.pathname === "/api/remote/status" && req.method === "GET") {
-    let apkInfo = { available: false, version: "1.0.0", sizeBytes: 0, fileName: "WaltonERP-latest.apk", updatedAt: null };
+    let meta = {};
+    try { if (fs.existsSync(APK_META_FILE)) meta = JSON.parse(fs.readFileSync(APK_META_FILE, "utf8")); } catch {}
+    let apkInfo = { available: false, version: meta.version || "1.0.0", sizeBytes: 0, fileName: "WaltonERP-latest.apk", updatedAt: null };
     if (fs.existsSync(APK_LATEST_FILE)) {
       const st = fs.statSync(APK_LATEST_FILE);
-      let meta = {};
-      try { if (fs.existsSync(APK_META_FILE)) meta = JSON.parse(fs.readFileSync(APK_META_FILE, "utf8")); } catch {}
       apkInfo = {
         available: true,
         version: meta.version || "1.0.0",
@@ -686,6 +762,19 @@ const server = http.createServer(async (req, res) => {
         githubReleaseUrl: meta.githubReleaseUrl || "https://github.com/seumwrathchild-dot/all-in-one-erp/releases/latest",
       };
     }
+    let pulseApkInfo = { available: false, version: meta.version || "1.1.0", sizeBytes: 0, fileName: "PulseAI-latest.apk", updatedAt: null };
+    if (fs.existsSync(PULSE_APK_LATEST_FILE)) {
+      const pst = fs.statSync(PULSE_APK_LATEST_FILE);
+      pulseApkInfo = {
+        available: true,
+        version: meta.version || "1.1.0",
+        sizeBytes: pst.size,
+        fileName: meta.pulseFileName || "PulseAI-v1.1.0.apk",
+        updatedAt: meta.updatedAt || pst.mtime.toISOString(),
+        githubReleaseUrl: meta.githubReleaseUrl || "https://github.com/seumwrathchild-dot/all-in-one-erp/releases/latest",
+      };
+    }
+    const devReqs = listDeviceRequests();
     return sendJson(res, 200, {
       ok: true,
       port: PORT,
@@ -693,6 +782,8 @@ const server = http.createServer(async (req, res) => {
       tunnel: getTunnelStatus(),
       auth: getRemoteAuthStatus(),
       apk: apkInfo,
+      pulseApk: pulseApkInfo,
+      pendingDevicesCount: devReqs.pending.length,
     });
   }
   if (url.pathname === "/api/remote/tunnel/start" && req.method === "POST") {
@@ -752,6 +843,27 @@ const server = http.createServer(async (req, res) => {
       "Cache-Control": "no-store",
     });
     return fs.createReadStream(APK_LATEST_FILE).pipe(res);
+  }
+  if (url.pathname === "/api/remote/pulse-apk" && req.method === "GET") {
+    if (!fs.existsSync(PULSE_APK_LATEST_FILE)) {
+      return sendJson(res, 404, { ok: false, error: "Pulse AI Android APK has not been built yet." });
+    }
+    const st = fs.statSync(PULSE_APK_LATEST_FILE);
+    let dlName = "PulseAI-v1.1.0.apk";
+    try {
+      if (fs.existsSync(APK_META_FILE)) {
+        const meta = JSON.parse(fs.readFileSync(APK_META_FILE, "utf8"));
+        if (meta.pulseFileName) dlName = meta.pulseFileName;
+      }
+    } catch {}
+    res.writeHead(200, {
+      "Content-Type": "application/vnd.android.package-archive",
+      "Content-Length": st.size,
+      "Content-Disposition": `attachment; filename="${dlName.replace(/["\\\r\n]/g, "_")}"`,
+      "X-Content-Type-Options": "nosniff",
+      "Cache-Control": "no-store",
+    });
+    return fs.createReadStream(PULSE_APK_LATEST_FILE).pipe(res);
   }
 
   if (url.pathname === "/api/health") {
@@ -872,6 +984,7 @@ const server = http.createServer(async (req, res) => {
       const dryRun = Boolean(body.dryRun);
       const queue = readGaQueue();
       logWork("GA", dryRun ? "info" : "write", `Global Approval sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
+      await ensureOfficeVpnConnected({ reason: "Global Approval sync" });
       const result = await runGlobalApprovalSync({ queue, dryRun, headless: true });
       const liveCodes = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.code))) : null;
       if (!dryRun) {
@@ -974,6 +1087,7 @@ const server = http.createServer(async (req, res) => {
       const dryRun = Boolean(body.dryRun);
       const queue = readJsonArray(DISC_QUEUE_FILE);
       logWork("DISC", dryRun ? "info" : "write", `WCRM Discount sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
+      await ensureOfficeVpnConnected({ reason: "Discount sync" });
       const result = await runDiscountSync({ queue, dryRun, headless: true });
       const liveSrs = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.sr))) : null;
       if (!dryRun) {
@@ -1052,6 +1166,7 @@ const server = http.createServer(async (req, res) => {
       const dryRun = Boolean(body.dryRun);
       const queue = readJsonArray(HRMS_QUEUE_FILE);
       logWork("HRMS", dryRun ? "info" : "write", `HRMS sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
+      await ensureOfficeVpnConnected({ reason: "HRMS sync" });
       const result = await runHrmsSync({ queue, dryRun });
       const liveRefs = Array.isArray(result.items) ? new Set(result.items.map((i) => String(i.refNo))) : null;
       if (!dryRun) {
@@ -1130,6 +1245,15 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ...resSnap, ...getWaStatus(), ok: true });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp sync failed." });
+    }
+  }
+  if (url.pathname === "/api/others/wp/send" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const out = await sendWaText(body.jid || body.phone || "", body.text || body.message || "");
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp send failed." });
     }
   }
   if (url.pathname === "/api/others/wp/close" && req.method === "POST") {
@@ -1260,6 +1384,7 @@ const server = http.createServer(async (req, res) => {
   }
   if (url.pathname === "/api/mail/sync" && req.method === "POST") {
     try {
+      await ensureOfficeVpnConnected({ reason: "Mail sync" });
       const outlookSync = syncOutlookInbox({ maxItems: 250, maxSent: 150 });
       return sendJson(res, 200, { ...buildMailPayload(), outlookSync });
     } catch (err) {
@@ -1389,6 +1514,7 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/follow-up/sync" && req.method === "POST") {
     try {
       const body = await readJsonBody(req).catch(() => ({}));
+      await ensureOfficeVpnConnected({ reason: "Follow-Up sync" });
       const outlookSync = syncOutlookInbox({ maxItems: 250, maxSent: 150 });
       const waMaps = await refreshGroupParticipantMaps();
       const report = computeFollowUpReport({
@@ -1444,6 +1570,28 @@ const server = http.createServer(async (req, res) => {
       }));
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message || "Failed to resolve item." });
+    }
+  }
+  if (url.pathname === "/api/follow-up/dismiss-before" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      let cutoffSec = Number(body.cutoffSec) || 0;
+      if (!cutoffSec && body.beforeDate) {
+        const s = String(body.beforeDate).trim();
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+06:00` : s;
+        cutoffSec = Math.floor(new Date(iso).getTime() / 1000);
+      }
+      if (!Number.isFinite(cutoffSec) || cutoffSec <= 0) {
+        return sendJson(res, 400, { ok: false, error: "Invalid beforeDate or cutoffSec." });
+      }
+      const result = dismissFollowUpBefore(cutoffSec, {
+        overdueHoursDefault: Number(body.overdueHours) || 24,
+        strictQuotedReply: body.strictQuoted !== false,
+        includeCcMail: Boolean(body.includeCc),
+      });
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message || "Bulk close follow-up failed." });
     }
   }
   if (url.pathname === "/api/follow-up/ai-check" && req.method === "POST") {
@@ -1662,6 +1810,7 @@ const server = http.createServer(async (req, res) => {
       const dryRun = Boolean(body.dryRun); // default Read + Write (LIVE)
       const queue = readOracleQueue();
       logWork("ORACLE", dryRun ? "info" : "write", `Oracle sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
+      await ensureOfficeVpnConnected({ reason: "Oracle sync" });
       const result = await runOracleSync({ queue, dryRun, headless: true });
       if (!dryRun) {
         const doneIds = new Set(
@@ -1923,6 +2072,7 @@ const server = http.createServer(async (req, res) => {
       const dryRun = Boolean(body.dryRun);
       const queue = readMoveOrderQueue();
       logWork("MO", dryRun ? "info" : "write", `WEBS Move Order sync started (${dryRun ? "DRY RUN" : "READ+WRITE"}, ${queue.length} queued)`);
+      await ensureOfficeVpnConnected({ reason: "Move Order sync" });
       const result = await runWebsMoveOrderSync({ queue, dryRun, headless: true });
       if (!dryRun) {
         const doneNos = new Set(
@@ -2044,7 +2194,11 @@ const server = http.createServer(async (req, res) => {
   }
 
   // Static files from public/
-  let relPath = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
+  let relPath = url.pathname === "/"
+    ? "/index.html"
+    : (url.pathname === "/phone-preview" || url.pathname === "/phone-preview/")
+    ? "/phone-preview.html"
+    : decodeURIComponent(url.pathname);
   const safePath = path.normalize(path.join(PUBLIC_DIR, relPath));
   if (!safePath.startsWith(PUBLIC_DIR) || !fs.existsSync(safePath) || fs.statSync(safePath).isDirectory()) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });

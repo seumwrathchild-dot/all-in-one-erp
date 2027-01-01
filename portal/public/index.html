@@ -394,6 +394,14 @@
           <span id="vpnHeaderDot" class="w-1.5 h-1.5 rounded-full bg-slate-400"></span>
           <span id="vpnHeaderText">VPN: …</span>
         </button>
+        <a
+          id="btnApkPreview"
+          href="/phone-preview"
+          class="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-md border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10.5px] font-semibold"
+          title="Open interactive Android APK phone preview"
+        >
+          📱 APK Preview
+        </a>
         <button
           id="btnSettings"
           class="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold"
@@ -411,8 +419,15 @@
     <!-- Bottom-Bordered Panel Tabs -->
     <nav class="bg-white border-b border-slate-200 px-3 sm:px-4 flex items-center gap-1 overflow-x-auto" id="tabBar"></nav>
 
-    <!-- Collapsible Settings Strip -->
-    <div id="settingsDrawer" class="hidden bg-slate-50 border-b border-slate-200 px-3 sm:px-4 py-2">
+    <!-- Main Content Area -->
+    <main class="flex-1 p-3 sm:p-4">
+
+      <!-- HOME OVERVIEW PANEL (Cozy Phase 1) -->
+      <section id="panel-home" class="hidden space-y-4"></section>
+
+      <!-- SETTINGS PANEL (Moved into sidebar menu right after Home) -->
+      <section id="panel-settings" class="hidden space-y-3">
+        <div id="settingsDrawer" class="bg-white border border-slate-200 rounded-xl p-4 shadow-soft space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-4 text-[11px]">
           <label class="flex items-center gap-1.5 text-slate-700">
@@ -519,51 +534,41 @@
         <button id="btnVpnRefresh" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">↻</button>
         <span id="vpnCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
       </div>
-      <!-- Phone App (Android APK) & Outside-Network HTTPS Access -->
+      <!-- Phone App (Android APKs) & Push Device-Approval Access -->
       <div class="mt-2 pt-2 border-t border-slate-200 space-y-2 text-[11px]">
         <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] font-bold uppercase text-slate-500">Phone App &amp; Remote</span>
-          <input id="remotePinInput" type="password" inputmode="numeric" placeholder="Set Remote PIN (4+ chars)" class="w-40 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
+          <span class="text-[10px] font-bold uppercase text-slate-500">Phone Apps &amp; Remote</span>
+          <input id="remotePinInput" type="password" inputmode="numeric" placeholder="Optional Remote PIN (4+ chars)" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
           <button id="btnRemotePinSave" type="button" class="px-2.5 py-0.5 rounded bg-sage-600 hover:bg-sage-700 text-white font-semibold">Save PIN</button>
           <button id="btnRemotePinClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
           <button id="btnTunnelStart" type="button" class="px-2.5 py-0.5 rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold">Start HTTPS Tunnel</button>
           <button id="btnTunnelStop" type="button" class="hidden px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Stop Tunnel</button>
-          <button id="btnShowPhoneQr" type="button" class="px-2.5 py-0.5 rounded border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold">📱 Pair Phone &amp; APK</button>
+          <button id="btnDevReqRefresh" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">↻ Refresh Devices</button>
           <span id="remoteStatusText" class="text-[10px] text-slate-500 font-medium">Checking...</span>
         </div>
         <div id="remoteUrlRow" class="hidden flex flex-wrap items-center gap-2 text-[10.5px]">
           <span class="font-semibold text-slate-600">Access URL:</span>
           <code id="remoteActiveUrl" class="px-2 py-0.5 rounded bg-white border border-slate-200 text-indigo-700 font-semibold select-all"></code>
           <button id="btnCopyRemoteUrl" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Copy</button>
-          <a id="remoteApkLink" href="/api/remote/apk" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Download APK</a>
+          <a id="remoteApkLink" href="/api/remote/apk" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Download Walton ERP APK</a>
+          <a id="remotePulseApkLink" href="/api/remote/pulse-apk" class="px-2 py-0.5 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">Download Pulse AI APK</a>
         </div>
-        <div id="phoneQrBox" class="hidden flex flex-wrap items-start gap-4 bg-white border border-emerald-200 rounded-lg p-3">
-          <div class="text-center space-y-1">
-            <img id="apkQrImg" alt="Download Android APK QR" class="w-36 h-36 rounded border border-slate-200 mx-auto bg-white" />
-            <div class="text-[10.5px] font-bold text-slate-800">1. Scan to Download APK</div>
-            <div class="text-[9.5px] text-slate-500">Install WaltonERP on Android</div>
+        <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+          <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[10.5px] font-bold text-amber-900">Pending Phone Access Requests (<span id="pendingDevCount">0</span>)</span>
+              <span class="text-[9.5px] text-amber-700">No QR needed — apps send requests here</span>
+            </div>
+            <div id="pendingDevList" class="space-y-1.5 text-[11px] text-slate-500">No pending requests.</div>
           </div>
-          <div class="text-center space-y-1">
-            <img id="pairQrImg" alt="Auto-Pair Phone QR" class="w-36 h-36 rounded border border-slate-200 mx-auto bg-white" />
-            <div class="text-[10.5px] font-bold text-emerald-800">2. Scan to Auto-Pair App</div>
-            <div class="text-[9.5px] text-slate-500">One-time secure token (10 min)</div>
-          </div>
-          <div class="text-[11px] text-slate-600 max-w-xs space-y-1">
-            <div class="font-bold text-slate-900">Phone Setup</div>
-            <div>1. Set a <strong>Remote PIN</strong> above &amp; click <strong>Start HTTPS Tunnel</strong> for access anywhere outside Wi-Fi (or use your LAN URL on the same Wi-Fi).</div>
-            <div>2. Scan QR #1 to download &amp; install <strong>Walton All-in-One ERP</strong> APK.</div>
-            <div>3. Open the app and scan QR #2 to connect automatically — future GitHub Releases auto-update inside the app!</div>
-            <div id="phoneQrBaseUrl" class="text-[10px] font-mono text-indigo-700 break-all pt-1"></div>
+          <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 space-y-1.5">
+            <div class="text-[10.5px] font-bold text-emerald-900">Approved Devices (<span id="approvedDevCount">0</span>)</div>
+            <div id="approvedDevList" class="space-y-1.5 text-[11px] text-slate-500">No approved devices yet.</div>
           </div>
         </div>
       </div>
-    </div>
-
-    <!-- Main Content Area -->
-    <main class="flex-1 p-3 sm:p-4">
-
-      <!-- HOME OVERVIEW PANEL (Cozy Phase 1) -->
-      <section id="panel-home" class="hidden space-y-4"></section>
+        </div>
+      </section>
 
       <!-- PULSE AI (Gemini-Powered ERP Chatbot) -->
       <section id="panel-pulse" class="hidden">
@@ -812,12 +817,27 @@
             </div>
             <button id="btnWpResyncHistory" type="button" title="Re-link WhatsApp via QR once to pull full recent messages, photos &amp; Excel/PDF files (closed items are preserved)" class="px-2.5 py-1 rounded-md border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">↻ Re-sync History (QR)</button>
             <button id="btnWpSync" type="button" class="px-2.5 py-1 rounded-md border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">↻ Sync WhatsApp</button>
+            <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
+              <button id="btnWpViewSplit" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-emerald-800 shadow-sm">◫ Split</button>
+              <button id="btnWpViewTable" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600">≡ Table</button>
+            </div>
             <button id="btnOthersExpandAll" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Expand All</button>
           </div>
         </div>
 
+        <!-- WhatsApp App-Style Split View (Resizable) -->
+        <div id="othersSplitContainer" class="hidden flex flex-col md:flex-row h-[calc(100vh-225px)] min-h-[480px] border border-slate-200 rounded-lg bg-white overflow-hidden">
+          <div id="othersSplitLeft" class="w-full md:w-[34%] md:shrink-0 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col min-h-0 max-h-[38vh] md:max-h-none">
+            <div id="othersSplitList" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+          <div id="othersSplitResizer" title="Drag left/right to resize (double-click to reset)" class="hidden md:flex w-2.5 shrink-0 cursor-col-resize bg-slate-100 hover:bg-emerald-200 active:bg-emerald-400 border-r border-slate-200 items-center justify-center select-none transition-colors">
+            <span class="w-0.5 h-8 rounded-full bg-slate-400"></span>
+          </div>
+          <div id="othersSplitDetail" class="flex-1 min-w-0 flex flex-col min-h-0 bg-[#efeae2]"></div>
+        </div>
+
         <!-- Viewport-locked High-Density Table -->
-        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div id="othersTableWrap" class="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div class="table-scroll">
             <table class="w-full table-fixed border-collapse text-left min-w-0" style="table-layout:fixed;width:100%;">
               <thead>
@@ -871,12 +891,31 @@
               <input id="mailCloseBeforeDate" type="date" value="2026-12-01" class="bg-white border border-rose-200 rounded px-1 py-0.5 text-[10px] text-slate-700" />
               <button id="btnMailCloseBefore" type="button" class="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-semibold">✓ Close Older</button>
             </div>
+            <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
+              <button id="btnMailViewSplit" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-indigo-800 shadow-sm">◫ Split</button>
+              <button id="btnMailViewTable" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600">≡ Table</button>
+            </div>
             <button id="btnMailCompose" type="button" class="px-2.5 py-1 rounded-md border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">✉ Compose</button>
             <button id="btnMailSync" type="button" class="px-2.5 py-1 rounded-md border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">↻ Sync Mail</button>
           </div>
         </div>
 
-        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <!-- Outlook Classic-Style Split View (Resizable) -->
+        <div id="mailSplitContainer" class="hidden flex flex-col md:flex-row h-[calc(100vh-225px)] min-h-[480px] border border-slate-200 rounded-lg bg-white overflow-hidden">
+          <div id="mailSplitLeft" class="w-full md:w-[34%] md:shrink-0 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col min-h-0 max-h-[38vh] md:max-h-none">
+            <div class="p-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5">
+              <input id="mailSplitSearch" type="text" placeholder="Search sender, subject..." class="flex-1 bg-white border border-slate-200 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-indigo-500" />
+              <span id="mailSplitCount" class="text-[10px] font-bold text-slate-500 shrink-0">0</span>
+            </div>
+            <div id="mailSplitList" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+          <div id="mailSplitResizer" title="Drag left/right to resize (double-click to reset)" class="hidden md:flex w-2.5 shrink-0 cursor-col-resize bg-slate-100 hover:bg-indigo-200 active:bg-indigo-400 border-r border-slate-200 items-center justify-center select-none transition-colors">
+            <span class="w-0.5 h-8 rounded-full bg-slate-400"></span>
+          </div>
+          <div id="mailSplitDetail" class="flex-1 min-w-0 overflow-y-auto p-3.5 bg-slate-50/40 space-y-2.5"></div>
+        </div>
+
+        <div id="mailTableWrap" class="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div class="table-scroll">
             <table class="w-full table-fixed border-collapse text-left min-w-0" style="table-layout:fixed;width:100%;">
               <thead>
@@ -924,6 +963,11 @@
             <span class="px-2 py-0.5 rounded bg-rose-50 border border-rose-200 text-rose-700 font-semibold">Overdue: <span id="fuKpiOverdue">0</span></span>
             <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 font-semibold">WP: <span id="fuKpiWp">0</span></span>
             <span class="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 font-semibold">Mail: <span id="fuKpiMail">0</span></span>
+            <div class="inline-flex items-center gap-1 bg-rose-50/60 border border-rose-200 rounded-md px-1.5 py-0.5">
+              <span class="text-[10px] text-rose-700 font-semibold">Before:</span>
+              <input id="fuCloseBeforeDate" type="date" value="2026-12-01" class="bg-white border border-rose-200 rounded px-1 py-0.5 text-[10px] text-slate-700" />
+              <button id="btnFuCloseBefore" type="button" class="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-semibold">✓ Close Older</button>
+            </div>
             <button id="btnFuAiCheck" type="button" class="px-2.5 py-1 rounded-md border border-violet-600 bg-violet-600 hover:bg-violet-700 text-white text-[11px] font-semibold">✨ AI Check Done</button>
             <button id="btnFuCloseAiDone" type="button" class="hidden px-2.5 py-1 rounded-md border border-emerald-600 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold">✓ Close AI Done (0)</button>
             <button id="btnFuAddPerson" type="button" class="px-2.5 py-1 rounded-md border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">+ Add Person</button>
@@ -1018,6 +1062,10 @@
               <span>Dry Run</span>
             </label>
             <button id="btnGaRefresh" type="button" class="px-2.5 py-1 rounded-md border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">↻ Sync Global Approvals</button>
+            <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
+              <button id="btnGaViewSplit" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-indigo-800 shadow-sm">◫ Split</button>
+              <button id="btnGaViewTable" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600">≡ Table</button>
+            </div>
             <button id="btnGaRules" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Auto Rules</button>
             <button id="btnGaExpandAll" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Expand All</button>
           </div>
@@ -1043,8 +1091,29 @@
           </div>
         </div>
 
+        <!-- Global Approval Split View (Resizable) -->
+        <div id="gaSplitContainer" class="hidden flex flex-col md:flex-row h-[calc(100vh-225px)] min-h-[480px] border border-slate-200 rounded-lg bg-white overflow-hidden">
+          <div id="gaSplitLeft" class="w-full md:w-[34%] md:shrink-0 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col min-h-0 max-h-[38vh] md:max-h-none">
+            <div class="p-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5">
+              <input id="gaSplitSearch" type="text" placeholder="Search code, subject, creator..." class="flex-1 min-w-0 bg-white border border-slate-200 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-indigo-500" />
+              <select id="gaSplitType" class="bg-white border border-slate-200 rounded px-1.5 py-1 text-[10px] text-slate-700 max-w-[115px] focus:outline-none focus:border-indigo-500">
+                <option value="all">All Types</option>
+                <option value="Global Approval Notification">Approval Notif</option>
+                <option value="Global Approval Forwarded by Me">Forwarded by Me</option>
+                <option value="Global Approval Forward Notification">Forward Notif</option>
+              </select>
+              <span id="gaSplitCount" class="text-[10px] font-bold text-slate-500 shrink-0">0</span>
+            </div>
+            <div id="gaSplitList" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+          <div id="gaSplitResizer" title="Drag left/right to resize (double-click to reset)" class="hidden md:flex w-2.5 shrink-0 cursor-col-resize bg-slate-100 hover:bg-indigo-200 active:bg-indigo-400 border-r border-slate-200 items-center justify-center select-none transition-colors">
+            <span class="w-0.5 h-8 rounded-full bg-slate-400"></span>
+          </div>
+          <div id="gaSplitDetail" data-ga-scope="split" class="flex-1 min-w-0 overflow-y-auto bg-slate-50/40 flex flex-col min-h-0"></div>
+        </div>
+
         <!-- Viewport-locked High-Density Table -->
-        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div id="gaTableWrap" class="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div class="table-scroll">
             <table class="w-full border-collapse text-left min-w-[820px]">
               <thead>
@@ -1105,11 +1174,30 @@
               <span>Dry Run</span>
             </label>
             <button id="btnHrmsSync" type="button" class="px-2.5 py-1 rounded-md border border-indigo-600 bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-semibold">↻ Sync HRMS</button>
+            <div class="inline-flex rounded-md border border-slate-200 bg-slate-100 p-0.5">
+              <button id="btnHrmsViewSplit" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold bg-white text-indigo-800 shadow-sm">◫ Split</button>
+              <button id="btnHrmsViewTable" type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-slate-600">≡ Table</button>
+            </div>
             <button id="btnHrmsClearQueue" type="button" class="hidden px-2 py-1 rounded-md border border-slate-200 bg-white hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 text-slate-600 text-[10px] font-semibold" title="Clear queued HRMS actions">Clear Queue</button>
           </div>
         </div>
 
-        <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <!-- HRMS Approval Split View (Resizable) -->
+        <div id="hrmsSplitContainer" class="hidden flex flex-col md:flex-row h-[calc(100vh-225px)] min-h-[480px] border border-slate-200 rounded-lg bg-white overflow-hidden">
+          <div id="hrmsSplitLeft" class="w-full md:w-[34%] md:shrink-0 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col min-h-0 max-h-[38vh] md:max-h-none">
+            <div class="p-2 border-b border-slate-200 bg-slate-50 flex items-center gap-1.5">
+              <input id="hrmsSplitSearch" type="text" placeholder="Search ref no, applicant, summary..." class="flex-1 min-w-0 bg-white border border-slate-200 rounded px-2 py-1 text-[11px] focus:outline-none focus:border-indigo-500" />
+              <span id="hrmsSplitCount" class="text-[10px] font-bold text-slate-500 shrink-0">0</span>
+            </div>
+            <div id="hrmsSplitList" class="flex-1 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+          <div id="hrmsSplitResizer" title="Drag left/right to resize (double-click to reset)" class="hidden md:flex w-2.5 shrink-0 cursor-col-resize bg-slate-100 hover:bg-indigo-200 active:bg-indigo-400 border-r border-slate-200 items-center justify-center select-none transition-colors">
+            <span class="w-0.5 h-8 rounded-full bg-slate-400"></span>
+          </div>
+          <div id="hrmsSplitDetail" class="flex-1 min-w-0 overflow-y-auto bg-slate-50/40 flex flex-col min-h-0"></div>
+        </div>
+
+        <div id="hrmsTableWrap" class="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div class="table-scroll">
             <table class="w-full table-fixed border-collapse text-left min-w-0" style="table-layout:fixed;width:100%;">
               <thead>
@@ -1919,6 +2007,7 @@
   <script>
     const TABS = [
       { id: "home", label: "Home", ready: true, group: "Overview", icon: "home" },
+      { id: "settings", label: "Settings", ready: true, group: "Overview", icon: "settings" },
       { id: "pulse", label: "Pulse AI", ready: true, group: "Overview", icon: "sparkles" },
       { id: "top-tier", label: "Top Tier", ready: true, group: "Messages", icon: "star" },
       { id: "others", label: "WhatsApp", ready: true, group: "Messages", icon: "message-circle" },
@@ -3153,6 +3242,7 @@
 
     function syncVisiblePanel() {
       const isHome = state.activeTab === "home";
+      const isSettings = state.activeTab === "settings";
       const isPulse = state.activeTab === "pulse";
       const isTop = state.activeTab === "top-tier";
       const isOthers = state.activeTab === "others";
@@ -3168,6 +3258,8 @@
       const isWl = state.activeTab === "work-log";
       const homePanel = document.getElementById("panel-home");
       if (homePanel) homePanel.classList.toggle("hidden", !isHome);
+      const settingsPanel = document.getElementById("panel-settings");
+      if (settingsPanel) settingsPanel.classList.toggle("hidden", !isSettings);
       const pulsePanel = document.getElementById("panel-pulse");
       if (pulsePanel) pulsePanel.classList.toggle("hidden", !isPulse);
       document.getElementById("panel-top-tier").classList.toggle("hidden", !isTop);
@@ -3185,9 +3277,15 @@
       document.getElementById("panel-product-quality").classList.toggle("hidden", !isPq);
       const wlPanel = document.getElementById("panel-work-log");
       if (wlPanel) wlPanel.classList.toggle("hidden", !isWl);
-      document.getElementById("panel-placeholder").classList.toggle("hidden", isHome || isPulse || isTop || isOthers || isMail || isFu || isGa || isHrms || isDisc || isOra || isMo || isTf || isPq || isWl);
+      document.getElementById("panel-placeholder").classList.toggle("hidden", isHome || isSettings || isPulse || isTop || isOthers || isMail || isFu || isGa || isHrms || isDisc || isOra || isMo || isTf || isPq || isWl);
       const titleEl = document.getElementById("headerTitle");
       if (isHome) titleEl.textContent = "Overview — Home";
+      else if (isSettings) {
+        titleEl.textContent = "Settings — Portal, VPN & Phone Access";
+        if (typeof loadVpnStatus === "function") loadVpnStatus();
+        if (typeof loadRemoteStatus === "function") loadRemoteStatus();
+        if (typeof loadDeviceRequests === "function") loadDeviceRequests();
+      }
       else if (isPulse) titleEl.textContent = "Pulse AI — Gemini ERP Assistant";
       else if (isWl) titleEl.textContent = "Work Log — Matrix Live Stream";
       else if (isTop) titleEl.textContent = "Top Tier Command View";
@@ -3317,6 +3415,7 @@
       const tbody = document.getElementById("othersBody");
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500 text-xs">No streams match the current filters.</td></tr>`;
+        if (typeof renderOthersSplitView === "function") renderOthersSplitView([]);
         return;
       }
 
@@ -3377,6 +3476,7 @@
 
         return mainRow + drawer;
       }).join("");
+      if (typeof renderOthersSplitView === "function") renderOthersSplitView(rows);
     }
 
     function renderGaRules() {
@@ -3834,13 +3934,16 @@
       });
 
       document.getElementById("gaRowCount").textContent = `${rows.length} row${rows.length === 1 ? "" : "s"}`;
+      if (typeof syncGaLayoutButtons === "function") syncGaLayoutButtons();
       const tbody = document.getElementById("gaBody");
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="6" class="px-4 py-8 text-center text-slate-500 text-xs">No approval requests match the current filters.</td></tr>`;
+        if (typeof renderGaSplitView === "function") renderGaSplitView([]);
         return;
       }
 
       tbody.innerHTML = renderGaRowsHtml(rows);
+      if (typeof renderGaSplitView === "function") renderGaSplitView(rows);
     }
 
     function fmtNum(n) {
@@ -5343,10 +5446,13 @@
         rerenderGaViews();
       } else if (gaaction === "preview-cached") {
         if (!state.gaInlinePreview) state.gaInlinePreview = {};
+        if (state.gaPreviewDismissed) delete state.gaPreviewDismissed[id];
         const doc = item.cachedAppPdf;
         if (!doc || !Array.isArray(doc.pages)) return;
         if (state.gaInlinePreview[id] && state.gaInlinePreview[id].url === doc.url) {
           delete state.gaInlinePreview[id];
+          if (!state.gaPreviewDismissed) state.gaPreviewDismissed = {};
+          state.gaPreviewDismissed[id] = true;
         } else {
           state.gaInlinePreview[id] = {
             url: doc.url,
@@ -5360,6 +5466,7 @@
       } else if (gaaction === "preview" || gaaction === "preview-all") {
         if (!state.gaInlinePreview) state.gaInlinePreview = {};
         if (!state.gaPdfPageCache) state.gaPdfPageCache = {};
+        if (state.gaPreviewDismissed) delete state.gaPreviewDismissed[id];
         const url = btn.dataset.url || "";
         const label = btn.dataset.label || "Document";
         const keepAll = gaaction === "preview-all";
@@ -5401,12 +5508,15 @@
             rerenderGaViews();
           });
       } else if (gaaction === "close-preview") {
+        if (!state.gaPreviewDismissed) state.gaPreviewDismissed = {};
+        state.gaPreviewDismissed[id] = true;
         if (state.gaInlinePreview) delete state.gaInlinePreview[id];
         rerenderGaViews();
       } else if (gaaction === "close") {
         state.gaExpanded[id] = false;
         rerenderGaViews();
       } else if (gaaction === "resync-pdf") {
+        if (state.gaPreviewDismissed) delete state.gaPreviewDismissed[id];
         btn.disabled = true;
         const origTxt = btn.textContent;
         btn.textContent = "↻ Syncing...";
@@ -5541,11 +5651,21 @@
     });
 
     document.getElementById("gaFilterCode").addEventListener("input", e => { state.gaFilterCode = e.target.value; renderGlobalApprovals(); });
-    document.getElementById("gaFilterSubject").addEventListener("input", e => { state.gaFilterSubject = e.target.value; renderGlobalApprovals(); });
+    document.getElementById("gaFilterSubject").addEventListener("input", e => {
+      state.gaFilterSubject = e.target.value;
+      const ss = document.getElementById("gaSplitSearch");
+      if (ss && ss.value !== e.target.value) ss.value = e.target.value;
+      renderGlobalApprovals();
+    });
     document.getElementById("gaFilterInserted").addEventListener("input", e => { state.gaFilterInserted = e.target.value; renderGlobalApprovals(); });
     document.getElementById("gaFilterStatus").addEventListener("change", e => { state.gaFilterStatus = e.target.value; renderGlobalApprovals(); });
     const gaFilterTypeEarly = document.getElementById("gaFilterType");
-    if (gaFilterTypeEarly) gaFilterTypeEarly.addEventListener("change", e => { state.gaFilterType = e.target.value; renderGlobalApprovals(); });
+    if (gaFilterTypeEarly) gaFilterTypeEarly.addEventListener("change", e => {
+      state.gaFilterType = e.target.value;
+      const st = document.getElementById("gaSplitType");
+      if (st && st.value !== e.target.value) st.value = e.target.value;
+      renderGlobalApprovals();
+    });
 
     document.getElementById("btnGaExpandAll").addEventListener("click", () => {
       const anyClosed = state.gaItems.some(it => !state.gaExpanded[it.id]);
@@ -6359,9 +6479,12 @@
       renderTable();
     });
 
-    // Settings drawer
-    document.getElementById("btnSettings").addEventListener("click", () => {
-      document.getElementById("settingsDrawer").classList.toggle("hidden");
+    // Settings navigation (moved into sidebar menu right after Home)
+    document.getElementById("btnSettings")?.addEventListener("click", () => {
+      state.activeTab = state.activeTab === "settings" ? "home" : "settings";
+      if (typeof renderTabs === "function") renderTabs();
+      if (typeof renderCozySidebar === "function") renderCozySidebar();
+      syncVisiblePanel();
     });
     document.getElementById("overdueSelect").addEventListener("change", e => {
       state.overdueHours = Number(e.target.value);
@@ -7021,7 +7144,9 @@
       if (!item) return;
 
       if (action === "search") {
-        const inp = document.querySelector(`input[data-wa-search-input="${CSS.escape(key)}"]`);
+        const waScope = btn.closest("[data-ga-scope], tr, #gaSplitDetail");
+        const inp = (waScope && waScope.querySelector(`input[data-wa-search-input="${CSS.escape(key)}"]`))
+          || document.querySelector(`input[data-wa-search-input="${CSS.escape(key)}"]`);
         const query = (inp?.value || "").trim();
         if (!query) { showToast("Enter a keyword, SR, code, or person to search WhatsApp"); return; }
         waCustomQuery[key] = query;
@@ -7481,10 +7606,12 @@
 
       const rc = document.getElementById("hrmsRowCount");
       if (rc) rc.textContent = `${rows.length} row${rows.length === 1 ? "" : "s"}`;
+      if (typeof syncHrmsLayoutButtons === "function") syncHrmsLayoutButtons();
       const tbody = document.getElementById("hrmsBody");
       if (!tbody) return;
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500 text-xs">${(state.hrmsItems || []).length ? "No HRMS approvals match the current filters." : "No HRMS items loaded yet — click ↻ Sync HRMS to pull all pending Home notifications."}</td></tr>`;
+        if (typeof renderHrmsSplitView === "function") renderHrmsSplitView([]);
         return;
       }
 
@@ -7527,6 +7654,7 @@
         const drawer = isOpen ? `<tr class="bg-slate-50/50"><td colspan="4" class="px-2.5 py-2 border-t border-slate-100">${renderHrmsDrawer(item)}</td></tr>` : "";
         return mainRow + drawer;
       }).join("");
+      if (typeof renderHrmsSplitView === "function") renderHrmsSplitView(rows);
     }
 
     async function loadLiveHrms() {
@@ -7604,58 +7732,65 @@
       renderHrms();
     });
     const hrmsFilterRefEl = document.getElementById("hrmsFilterRef");
-    if (hrmsFilterRefEl) hrmsFilterRefEl.addEventListener("input", e => { state.hrmsFilterRef = e.target.value; renderHrms(); });
+    if (hrmsFilterRefEl) hrmsFilterRefEl.addEventListener("input", e => {
+      state.hrmsFilterRef = e.target.value;
+      const ss = document.getElementById("hrmsSplitSearch");
+      if (ss && ss.value !== e.target.value) ss.value = e.target.value;
+      renderHrms();
+    });
     const hrmsFilterTypeEl = document.getElementById("hrmsFilterType");
     if (hrmsFilterTypeEl) hrmsFilterTypeEl.addEventListener("change", e => { state.hrmsFilterType = e.target.value; renderHrms(); });
+    function handleHrmsInput(e) {
+      const inp = e.target.closest("input[data-hrms-comment]");
+      if (!inp) return;
+      state.hrmsComments[inp.getAttribute("data-hrms-comment")] = inp.value;
+    }
+    function handleHrmsClick(e, scopeEl) {
+      const btn = e.target.closest("button[data-hrmsaction]");
+      if (!btn) return;
+      const action = btn.dataset.hrmsaction;
+      const refNo = btn.dataset.ref;
+      const item = (state.hrmsItems || []).find(x => String(x.refNo) === String(refNo));
+      if (action === "toggle") {
+        state.hrmsExpanded[refNo] = !state.hrmsExpanded[refNo];
+        renderHrms();
+      } else if (action === "close") {
+        state.hrmsExpanded[refNo] = false;
+        renderHrms();
+      } else if (action === "approve" || action === "deny") {
+        if (!item) return;
+        const inp = (scopeEl || document).querySelector(`input[data-hrms-comment="${CSS.escape(refNo)}"]`);
+        const comment = inp ? inp.value.trim() : (state.hrmsComments[refNo] || "").trim();
+        state.hrmsComments[refNo] = comment;
+        fetch("/api/hrms-approvals/queue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refNo, detailUrl: item.detailUrl, type: item.type, action, comment })
+        })
+          .then(r => r.json().then(d => ({ ok: r.ok, d })))
+          .then(({ ok, d }) => {
+            if (!ok || !d.ok) throw new Error(d.error || "Queue failed");
+            state.hrmsQueue = d.queue || [];
+            updateHrmsSyncButton();
+            renderHrms();
+            showToast(`Queued ${action === "deny" ? "DENY" : "APPROVE/RECOMMEND"} for ${refNo} — click Sync HRMS to execute.`);
+          })
+          .catch(err => showToast("HRMS queue error: " + (err.message || "failed")));
+      } else if (action === "unqueue") {
+        fetch(`/api/hrms-approvals/queue/${encodeURIComponent(refNo)}`, { method: "DELETE" })
+          .then(r => r.json())
+          .then(d => {
+            state.hrmsQueue = d.queue || [];
+            updateHrmsSyncButton();
+            renderHrms();
+            showToast(`Removed ${refNo} from HRMS queue`);
+          });
+      }
+    }
     const hrmsBodyEl = document.getElementById("hrmsBody");
     if (hrmsBodyEl) {
-      hrmsBodyEl.addEventListener("input", (e) => {
-        const inp = e.target.closest("input[data-hrms-comment]");
-        if (!inp) return;
-        state.hrmsComments[inp.getAttribute("data-hrms-comment")] = inp.value;
-      });
-      hrmsBodyEl.addEventListener("click", (e) => {
-        const btn = e.target.closest("button[data-hrmsaction]");
-        if (!btn) return;
-        const action = btn.dataset.hrmsaction;
-        const refNo = btn.dataset.ref;
-        const item = (state.hrmsItems || []).find(x => String(x.refNo) === String(refNo));
-        if (action === "toggle") {
-          state.hrmsExpanded[refNo] = !state.hrmsExpanded[refNo];
-          renderHrms();
-        } else if (action === "close") {
-          state.hrmsExpanded[refNo] = false;
-          renderHrms();
-        } else if (action === "approve" || action === "deny") {
-          if (!item) return;
-          const inp = hrmsBodyEl.querySelector(`input[data-hrms-comment="${CSS.escape(refNo)}"]`);
-          const comment = inp ? inp.value.trim() : (state.hrmsComments[refNo] || "").trim();
-          state.hrmsComments[refNo] = comment;
-          fetch("/api/hrms-approvals/queue", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ refNo, detailUrl: item.detailUrl, type: item.type, action, comment })
-          })
-            .then(r => r.json().then(d => ({ ok: r.ok, d })))
-            .then(({ ok, d }) => {
-              if (!ok || !d.ok) throw new Error(d.error || "Queue failed");
-              state.hrmsQueue = d.queue || [];
-              updateHrmsSyncButton();
-              renderHrms();
-              showToast(`Queued ${action === "deny" ? "DENY" : "APPROVE/RECOMMEND"} for ${refNo} — click Sync HRMS to execute.`);
-            })
-            .catch(err => showToast("HRMS queue error: " + (err.message || "failed")));
-        } else if (action === "unqueue") {
-          fetch(`/api/hrms-approvals/queue/${encodeURIComponent(refNo)}`, { method: "DELETE" })
-            .then(r => r.json())
-            .then(d => {
-              state.hrmsQueue = d.queue || [];
-              updateHrmsSyncButton();
-              renderHrms();
-              showToast(`Removed ${refNo} from HRMS queue`);
-            });
-        }
-      });
+      hrmsBodyEl.addEventListener("input", handleHrmsInput);
+      hrmsBodyEl.addEventListener("click", (e) => handleHrmsClick(e, hrmsBodyEl));
     }
 
     // ===== PHASE 1: COZY SIDEBAR, MOBILE NAV, LIVE HOME & LAYOUT SWITCH =====
@@ -7668,6 +7803,9 @@
           return state.othersCounts.total;
         }
         return (state.others || []).reduce((s, st) => s + (st.items || []).filter(i => i.unread || !i.replied).length, 0);
+      }
+      if (tabId === "settings") {
+        return Number(state.pendingDevicesCount || 0);
       }
       if (tabId === "mail") {
         return (state.mailItems || []).length;
@@ -8556,6 +8694,7 @@
       if (!tbody) return;
       if (!rows.length) {
         tbody.innerHTML = `<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500 text-xs">${sourceList.length ? "No emails match the current filters." : (isSent ? "No sent emails loaded yet — click ↻ Sync Mail." : "No emails loaded yet — click ↻ Sync Mail.")}</td></tr>`;
+        if (typeof renderMailSplitView === "function") renderMailSplitView([], isSent);
         return;
       }
 
@@ -8599,6 +8738,7 @@
           ${isOpen ? renderMailInlineDrawer(m, isSent) : ''}
         `;
       }).join("");
+      if (typeof renderMailSplitView === "function") renderMailSplitView(rows, isSent);
     }
 
     async function loadLiveMail() {
@@ -9003,6 +9143,7 @@
         if (!res.ok || !d.ok) throw new Error(d.error || "Bulk close failed");
         if (Array.isArray(d.streams)) state.others = d.streams;
         if (d.counts) state.othersCounts = d.counts;
+        state.wpSplitSelectedKey = null;
         renderOthers();
         if (typeof refreshShellSummary === "function") refreshShellSummary();
         if (typeof renderTabs === "function") renderTabs();
@@ -9636,6 +9777,9 @@
         const srcChips = !m.error && Array.isArray(m.contextSources) && m.contextSources.length
           ? `<div class="flex flex-wrap gap-1 mt-1.5">${m.contextSources.map(s => `<span class="px-1.5 py-0.5 rounded-full bg-sage-50 border border-sage-100 text-sage-700 text-[9.5px] font-semibold">ERP: ${escapeHtml(s)}</span>`).join("")}</div>`
           : "";
+        const toolChips = Array.isArray(m.toolsUsed) && m.toolsUsed.length
+          ? `<div class="flex flex-wrap gap-1 mt-1.5">${m.toolsUsed.map(t => `<span class="px-1.5 py-0.5 rounded border text-[9.5px] font-semibold ${t.running ? 'bg-violet-50 border-violet-200 text-violet-700' : (t.ok ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-rose-50 border-rose-200 text-rose-700')}">${t.running ? '⚙ Running' : (t.ok ? '✓' : '✕')} ${escapeHtml(t.name)}</span>`).join("")}</div>`
+          : "";
 
         return `
           <div class="pulse-msg-enter group flex items-start gap-2.5 mb-6">
@@ -9643,6 +9787,7 @@
               <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
             </div>
             <div class="min-w-0 flex-1">
+              ${toolChips}
               <div id="pulse-msg-body-${escapeHtml(m.id)}">${bodyHtml}</div>
               ${srcChips}
               ${!isStreaming && !m.thinking && !m.error ? `
@@ -9847,6 +9992,16 @@
               if (evt.assistantMessageId) tempAssistant.id = evt.assistantMessageId;
               if (Array.isArray(evt.contextSources)) tempAssistant.contextSources = evt.contextSources;
               renderPulseSidebar();
+            } else if (evt.type === "tool") {
+              if (!Array.isArray(tempAssistant.toolsUsed)) tempAssistant.toolsUsed = [];
+              tempAssistant.toolsUsed.push({ name: evt.name, running: true, ok: true });
+              renderPulseChat();
+            } else if (evt.type === "tool_done") {
+              if (!Array.isArray(tempAssistant.toolsUsed)) tempAssistant.toolsUsed = [];
+              const found = [...tempAssistant.toolsUsed].reverse().find(x => x.name === evt.name && x.running);
+              if (found) { found.running = false; found.ok = evt.ok !== false; }
+              else tempAssistant.toolsUsed.push({ name: evt.name, running: false, ok: evt.ok !== false });
+              renderPulseChat();
             } else if (evt.type === "delta") {
               tempAssistant.thinking = false;
               tempAssistant.content += evt.text || "";
@@ -10246,9 +10401,16 @@
       const apkLink = document.getElementById("remoteApkLink");
       if (apkLink) {
         const mb = d.apk?.sizeBytes ? ` (${(d.apk.sizeBytes / (1024 * 1024)).toFixed(1)} MB)` : "";
-        apkLink.textContent = d.apk?.available ? `Download APK v${d.apk.version}${mb}` : "APK not built yet";
+        apkLink.textContent = d.apk?.available ? `Walton ERP APK v${d.apk.version}${mb}` : "Walton ERP APK pending";
         apkLink.classList.toggle("opacity-50", !d.apk?.available);
       }
+      const pulseApkLink = document.getElementById("remotePulseApkLink");
+      if (pulseApkLink) {
+        const pmb = d.pulseApk?.sizeBytes ? ` (${(d.pulseApk.sizeBytes / (1024 * 1024)).toFixed(1)} MB)` : "";
+        pulseApkLink.textContent = d.pulseApk?.available ? `Pulse AI APK v${d.pulseApk.version}${pmb}` : "Pulse AI APK pending";
+        pulseApkLink.classList.toggle("opacity-50", !d.pulseApk?.available);
+      }
+      if (typeof d.pendingDevicesCount === "number") state.pendingDevicesCount = d.pendingDevicesCount;
       if (st) {
         const pinLabel = pinOk ? "PIN set" : "PIN not set";
         const tunLabel = t.running ? "HTTPS Tunnel LIVE" : "Local LAN only";
@@ -10266,9 +10428,10 @@
     }
 
     document.getElementById("vpnHeaderBadge")?.addEventListener("click", () => {
-      document.getElementById("settingsDrawer")?.classList.toggle("hidden");
-      loadVpnStatus();
-      loadRemoteStatus();
+      state.activeTab = "settings";
+      if (typeof renderTabs === "function") renderTabs();
+      if (typeof renderCozySidebar === "function") renderCozySidebar();
+      syncVisiblePanel();
     });
     document.getElementById("btnVpnRefresh")?.addEventListener("click", loadVpnStatus);
     document.getElementById("btnVpnCredSave")?.addEventListener("click", async () => {
@@ -10357,25 +10520,96 @@
       if (val && navigator.clipboard) navigator.clipboard.writeText(val).catch(() => {});
       showToast(val ? `Copied ${val}` : "No URL available");
     });
-    document.getElementById("btnShowPhoneQr")?.addEventListener("click", async () => {
-      const box = document.getElementById("phoneQrBox");
-      if (!box) return;
-      if (!box.classList.contains("hidden")) { box.classList.add("hidden"); return; }
+    async function loadDeviceRequests() {
       try {
-        const res = await fetch("/api/remote/qr", { cache: "no-store" });
+        const res = await fetch("/api/auth/device-requests", { cache: "no-store" });
+        if (!res.ok) return;
         const d = await res.json();
-        if (!res.ok || !d.ok) throw new Error(d.error || "QR failed");
-        document.getElementById("apkQrImg").src = d.apkQr;
-        document.getElementById("pairQrImg").src = d.pairQr;
-        document.getElementById("phoneQrBaseUrl").textContent = d.baseUrl || "";
-        box.classList.remove("hidden");
+        const pending = Array.isArray(d.pending) ? d.pending : [];
+        const approved = Array.isArray(d.approved) ? d.approved : [];
+        state.pendingDevicesCount = pending.length;
+        const pCnt = document.getElementById("pendingDevCount");
+        const aCnt = document.getElementById("approvedDevCount");
+        if (pCnt) pCnt.textContent = pending.length;
+        if (aCnt) aCnt.textContent = approved.length;
+        const pList = document.getElementById("pendingDevList");
+        if (pList) {
+          pList.innerHTML = pending.length
+            ? pending.map(r => `
+                <div class="p-2 rounded bg-white border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">${escapeHtml(r.deviceName)} <span class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${r.appType==='pulse' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">${r.appType==='pulse' ? 'Pulse AI' : 'Walton ERP'}</span></div>
+                    <div class="text-[10px] text-slate-500">Code: <strong class="font-mono text-indigo-700">${escapeHtml(r.code)}</strong> · IP: ${escapeHtml(r.ip || 'unknown')}</div>
+                  </div>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button type="button" data-devact="approve" data-dev-id="${escapeHtml(r.id)}" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold">✓ Approve</button>
+                    <button type="button" data-devact="deny" data-dev-id="${escapeHtml(r.id)}" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 text-[10px] font-semibold">✕ Deny</button>
+                  </div>
+                </div>
+              `).join("")
+            : `<div class="text-slate-400">No pending requests right now.</div>`;
+        }
+        const aList = document.getElementById("approvedDevList");
+        if (aList) {
+          aList.innerHTML = approved.length
+            ? approved.map(r => `
+                <div class="p-2 rounded bg-white border border-emerald-200 flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-slate-900 truncate">${escapeHtml(r.deviceName)} <span class="px-1.5 py-0.2 rounded text-[9px] font-bold uppercase ${r.appType==='pulse' ? 'bg-indigo-100 text-indigo-800' : 'bg-emerald-100 text-emerald-800'}">${r.appType==='pulse' ? 'Pulse AI' : 'Walton ERP'}</span></div>
+                    <div class="text-[10px] text-slate-400">Approved ${escapeHtml(new Date(r.approvedAt).toLocaleString())}</div>
+                  </div>
+                  <button type="button" data-devact="revoke" data-dev-id="${escapeHtml(r.id)}" class="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-semibold">Revoke</button>
+                </div>
+              `).join("")
+            : `<div class="text-slate-400">No approved devices yet.</div>`;
+        }
+        if (typeof renderCozySidebar === "function") renderCozySidebar();
+      } catch {}
+    }
+
+    document.getElementById("btnDevReqRefresh")?.addEventListener("click", loadDeviceRequests);
+    document.getElementById("deviceApprovalPanel")?.addEventListener("click", async (e) => {
+      const btn = e.target.closest("button[data-devact]");
+      if (!btn) return;
+      const act = btn.dataset.devact;
+      const id = btn.dataset.devId;
+      btn.disabled = true;
+      try {
+        const res = act === "revoke"
+          ? await fetch(`/api/auth/devices/${encodeURIComponent(id)}`, { method: "DELETE" })
+          : await fetch(`/api/auth/device-requests/${encodeURIComponent(id)}/${act}`, { method: "POST" });
+        const d = await res.json();
+        if (!res.ok || !d.ok) throw new Error(d.error || "Action failed");
+        showToast(act === "approve" ? "Phone approved!" : (act === "deny" ? "Request denied" : "Device revoked"));
+        loadDeviceRequests();
       } catch (err) {
-        showToast("QR error: " + (err.message || "failed"));
+        btn.disabled = false;
+        showToast(err.message || "Error");
       }
     });
 
+    const _urlParams = new URLSearchParams(location.search);
+    if (_urlParams.get("apkPreview") === "1") {
+      document.getElementById("btnApkPreview")?.remove();
+    }
+    if (_urlParams.get("mode") === "pulse-app") {
+      state.activeTab = "pulse";
+      document.body.classList.add("pulse-standalone-mode");
+      const hideIds = ["cozySidebar", "tabBar", "cozyMobileBottomNav", "vpnHeaderBadge", "btnApkPreview", "btnSettings"];
+      hideIds.forEach(id => document.getElementById(id)?.classList.add("hidden"));
+      const hdr = document.querySelector("#appContent > header");
+      if (hdr) hdr.classList.add("hidden");
+      const mainEl = document.querySelector("#appContent > main");
+      if (mainEl) mainEl.className = "flex-1 p-0";
+      const ps = document.querySelector("#panel-pulse .pulse-shell");
+      if (ps) { ps.classList.remove("h-[calc(100vh-118px)]", "min-h-[540px]", "rounded-2xl"); ps.classList.add("h-screen", "rounded-none", "border-0"); }
+      syncVisiblePanel();
+    }
+
     loadVpnStatus();
     loadRemoteStatus();
+    loadDeviceRequests();
+    setInterval(loadDeviceRequests, 8000);
 
     // =========================================================================
     // STEP B (#4) — FOLLOW-UP PEOPLE (OVERDUE TRACKER)
@@ -10449,10 +10683,10 @@
     }
 
     function getFuAiMeta(status) {
-      if (status === "done") return { label: "AI Done", badgeCls: "bg-emerald-100 text-emerald-800 border-emerald-300", boxCls: "bg-emerald-50 border-emerald-200 text-emerald-900" };
-      if (status === "fyi") return { label: "FYI · No Action", badgeCls: "bg-teal-50 text-teal-800 border-teal-200", boxCls: "bg-teal-50 border-teal-200 text-teal-900" };
-      if (status === "in_progress") return { label: "In Progress", badgeCls: "bg-amber-100 text-amber-800 border-amber-300", boxCls: "bg-amber-50 border-amber-200 text-amber-900" };
-      return { label: "AI Pending", badgeCls: "bg-rose-100 text-rose-800 border-rose-200", boxCls: "bg-rose-50 border-rose-200 text-rose-900" };
+      if (status === "done") return { label: "AI: Done", badgeCls: "bg-emerald-100 text-emerald-800 border-emerald-300", boxCls: "bg-emerald-50 border-emerald-200 text-emerald-900" };
+      if (status === "fyi") return { label: "AI: FYI Only", badgeCls: "bg-teal-50 text-teal-800 border-teal-200", boxCls: "bg-teal-50 border-teal-200 text-teal-900" };
+      if (status === "in_progress") return { label: "AI: In Progress", badgeCls: "bg-amber-100 text-amber-800 border-amber-300", boxCls: "bg-amber-50 border-amber-200 text-amber-900" };
+      return { label: "AI: Still Pending", badgeCls: "bg-rose-100 text-rose-800 border-rose-200", boxCls: "bg-rose-50 border-rose-200 text-rose-900" };
     }
 
     function renderFuAiBanner(item) {
@@ -10608,22 +10842,46 @@
         const aiMeta = ai ? getFuAiMeta(ai.status) : null;
         const isAiDone = ai && (ai.status === "done" || ai.status === "fyi");
         const rep = item.reply;
-        let replyHtml = `<span class="text-[10.5px] text-slate-400 italic">No reply yet</span>`;
-        if (rep && rep.text) {
-          const srcLabel = rep.source === "ai" ? "✨ AI Reply" : (rep.source === "thread" ? "Thread" : "Later Msg");
-          const srcCls = rep.source === "ai" ? "bg-violet-50 text-violet-700 border-violet-200" : (rep.source === "thread" ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-amber-50 text-amber-800 border-amber-200");
-          replyHtml = `
-            <div class="flex flex-wrap items-center gap-1 mb-0.5">
-              <span class="px-1.5 py-0.2 rounded border text-[9px] font-bold ${srcCls}">${srcLabel}</span>
-              ${rep.time ? `<span class="text-[9.5px] text-slate-400 font-mono">${escapeHtml(rep.time)}</span>` : ''}
-            </div>
-            <div class="text-[10.5px] text-slate-800 line-clamp-3 break-words">${escapeHtml(rep.text)}</div>
-            ${rep.by ? `<div class="text-[9px] text-slate-400 truncate mt-0.5">— ${escapeHtml(rep.by)}</div>` : ''}
-          `;
+        let replyHtml = `
+          <div class="space-y-1">
+            <div class="text-[10px] text-slate-400 italic">No reply yet</div>
+            <button type="button" data-fuact="ai-one" data-item-key="${escapeHtml(item.itemKey)}" class="px-1.5 py-0.5 rounded border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-[9.5px] font-semibold">✨ Draft AI Reply</button>
+          </div>
+        `;
+        if (rep && rep.text || ai?.suggestedReply) {
+          const parts = [];
+          if (rep && rep.text) {
+            const srcLabel = rep.source === "ai" ? "Their Reply" : (rep.source === "thread" ? "Thread" : "Later Msg");
+            const srcCls = rep.source === "ai" ? "bg-slate-100 text-slate-700 border-slate-200" : (rep.source === "thread" ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-amber-50 text-amber-800 border-amber-200");
+            parts.push(`
+              <div class="space-y-0.5">
+                <div class="flex flex-wrap items-center gap-1">
+                  <span class="px-1.5 py-0.2 rounded border text-[8.5px] font-bold ${srcCls}">${srcLabel}</span>
+                  ${rep.time ? `<span class="text-[9px] text-slate-400 font-mono">${escapeHtml(rep.time)}</span>` : ''}
+                </div>
+                <div class="text-[10px] text-slate-700 line-clamp-2 break-words">${escapeHtml(rep.text)}</div>
+              </div>
+            `);
+          }
+          if (ai?.suggestedReply) {
+            parts.push(`
+              <div class="p-1.5 rounded border border-violet-200 bg-violet-50/70 space-y-1">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[8.5px] font-bold uppercase text-violet-800">✨ AI Suggested Reply</span>
+                  <div class="flex items-center gap-1">
+                    <button type="button" data-fuact="copy-ai-reply" data-item-key="${escapeHtml(item.itemKey)}" class="px-1 py-0.2 rounded bg-white border border-violet-200 hover:bg-violet-100 text-violet-700 text-[9px] font-semibold">Copy</button>
+                    <button type="button" data-fuact="send-ai-reply" data-item-key="${escapeHtml(item.itemKey)}" class="px-1.5 py-0.2 rounded bg-violet-600 hover:bg-violet-700 text-white text-[9px] font-semibold">Send</button>
+                  </div>
+                </div>
+                <div class="text-[10px] text-slate-900 line-clamp-3 break-words">${escapeHtml(ai.suggestedReply)}</div>
+              </div>
+            `);
+          }
+          replyHtml = `<div class="space-y-1.5">${parts.join("")}</div>`;
         } else if (ai && ai.status === "fyi") {
           replyHtml = `<span class="inline-block px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-semibold">No reply needed (FYI)</span>`;
         } else if (ai && ai.reason) {
-          replyHtml = `<div class="text-[10.5px] text-slate-400 italic">No reply yet</div><div class="text-[9.5px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(ai.reason)}</div>`;
+          replyHtml = `<div class="text-[10px] text-slate-400 italic">No reply yet</div><div class="text-[9.5px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(ai.reason)}</div>`;
         }
 
         const actionHtml = ai
@@ -10740,6 +10998,34 @@
       applyFuReport(d);
       showToast(`Closed ${d.closedCount || 0} AI-verified Done item(s)`);
     });
+    document.getElementById("btnFuCloseBefore")?.addEventListener("click", async () => {
+      const beforeDate = document.getElementById("fuCloseBeforeDate")?.value || "";
+      if (!beforeDate) { showToast("Select a cutoff date first"); return; }
+      if (!confirm(`Mark all Follow-Up items before ${beforeDate} as Closed?`)) return;
+      const btn = document.getElementById("btnFuCloseBefore");
+      if (btn) { btn.disabled = true; btn.textContent = "Closing..."; }
+      try {
+        const res = await fetch("/api/follow-up/dismiss-before", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            beforeDate,
+            strictQuoted: document.getElementById("fuStrictQuoted")?.checked !== false,
+            includeCc: Boolean(document.getElementById("fuIncludeCc")?.checked),
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok || !d.ok) throw new Error(d.error || "Bulk close failed");
+        applyFuReport(d);
+        if (typeof refreshShellSummary === "function") refreshShellSummary();
+        if (typeof renderTabs === "function") renderTabs();
+        showToast(`Closed ${d.closedCount || 0} Follow-Up items before ${beforeDate} (${d.closedWp || 0} WP, ${d.closedMail || 0} Mail)`);
+      } catch (err) {
+        showToast("Follow-Up bulk close error: " + (err.message || "failed"));
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "✓ Close Older"; }
+      }
+    });
     document.getElementById("fuStrictQuoted")?.addEventListener("change", loadFollowUp);
     document.getElementById("fuIncludeCc")?.addEventListener("change", loadFollowUp);
     document.getElementById("btnFuFormSave")?.addEventListener("click", async () => {
@@ -10809,6 +11095,55 @@
       const act = actEl.dataset.fuact;
       const key = actEl.dataset.itemKey;
       if (act === "collapse") { state.fuOpenKey = null; state.fuReplyMode = null; renderFollowUp(); return; }
+      if (act === "copy-ai-reply") {
+        const item = (state.fuItems || []).find(x => x.itemKey === key);
+        const txt = item?.ai?.suggestedReply || "";
+        if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+        showToast(txt ? "AI suggested reply copied!" : "No suggested reply");
+        return;
+      }
+      if (act === "send-ai-reply") {
+        const item = (state.fuItems || []).find(x => x.itemKey === key);
+        const txt = item?.ai?.suggestedReply || "";
+        if (!item || !txt) { showToast("No AI suggested reply to send"); return; }
+        if (item.channel === "wp") {
+          if (!confirm(`Send this WhatsApp reply to "${item.groupName}"?\n\n${txt}`)) return;
+          actEl.disabled = true;
+          try {
+            const res = await fetch("/api/others/wp/send", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ jid: item.groupJid, text: txt }),
+            });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || "Send failed");
+            showToast(`Sent AI reply to ${item.groupName}`);
+          } catch (err) {
+            showToast("WP send failed: " + (err.message || "error"));
+          } finally {
+            actEl.disabled = false;
+          }
+        } else {
+          state.fuOpenKey = key;
+          state.fuReplyMode = key;
+          renderFollowUp();
+          setTimeout(() => {
+            const ta = document.getElementById("fuReplyBody");
+            if (ta) { ta.value = txt; ta.focus(); }
+          }, 50);
+          if (item.mailId && !state.mailDetailsCache[item.mailId]?.item) {
+            await fetchMailMessageCached(item.mailId);
+            if (state.fuOpenKey === key) {
+              renderFollowUp();
+              setTimeout(() => {
+                const ta = document.getElementById("fuReplyBody");
+                if (ta) { ta.value = txt; ta.focus(); }
+              }, 50);
+            }
+          }
+        }
+        return;
+      }
       if (act === "ai-one") {
         actEl.disabled = true;
         const prevTxt = actEl.textContent;
@@ -10890,6 +11225,718 @@
     });
 
     loadFollowUp();
+
+    // =========================================================================
+    // SPLIT VIEWS: MAIL (Outlook Classic Style) & WHATSAPP (App Style)
+    // =========================================================================
+    state.mailLayoutMode = (() => { try { return localStorage.getItem("ucp_mail_layout") || "split"; } catch { return "split"; } })();
+    state.wpLayoutMode = (() => { try { return localStorage.getItem("ucp_wp_layout") || "split"; } catch { return "split"; } })();
+    state.gaLayoutMode = (() => { try { return localStorage.getItem("ucp_ga_layout") || "split"; } catch { return "split"; } })();
+    state.hrmsLayoutMode = (() => { try { return localStorage.getItem("ucp_hrms_layout") || "split"; } catch { return "split"; } })();
+    state.wpSplitSelectedKey = null;
+    state.gaSplitSelectedId = null;
+    state.gaPreviewDismissed = {};
+    state.hrmsSplitSelectedRef = null;
+
+    function syncGaLayoutButtons() {
+      const isSplit = state.gaLayoutMode === "split";
+      const sWrap = document.getElementById("gaSplitContainer");
+      const tWrap = document.getElementById("gaTableWrap");
+      const expBtn = document.getElementById("btnGaExpandAll");
+      if (sWrap) sWrap.classList.toggle("hidden", !isSplit);
+      if (tWrap) tWrap.classList.toggle("hidden", isSplit);
+      if (expBtn) expBtn.classList.toggle("hidden", isSplit);
+      const bS = document.getElementById("btnGaViewSplit");
+      const bT = document.getElementById("btnGaViewTable");
+      if (bS) bS.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+      if (bT) bT.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${!isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+    }
+
+    function syncHrmsLayoutButtons() {
+      const isSplit = state.hrmsLayoutMode === "split";
+      const sWrap = document.getElementById("hrmsSplitContainer");
+      const tWrap = document.getElementById("hrmsTableWrap");
+      if (sWrap) sWrap.classList.toggle("hidden", !isSplit);
+      if (tWrap) tWrap.classList.toggle("hidden", isSplit);
+      const bS = document.getElementById("btnHrmsViewSplit");
+      const bT = document.getElementById("btnHrmsViewTable");
+      if (bS) bS.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+      if (bT) bT.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${!isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+    }
+
+    function renderGaSplitView(rows) {
+      syncGaLayoutButtons();
+      if (state.gaLayoutMode !== "split") return;
+      const listEl = document.getElementById("gaSplitList");
+      const detailEl = document.getElementById("gaSplitDetail");
+      const cntEl = document.getElementById("gaSplitCount");
+      if (!listEl || !detailEl) return;
+      if (cntEl) cntEl.textContent = `${rows.length}`;
+
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No approval requests match filters.</div>`;
+        detailEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">Select a request to view details</div>`;
+        return;
+      }
+
+      if (!state.gaSplitSelectedId || !rows.some(x => x.id === state.gaSplitSelectedId)) {
+        state.gaSplitSelectedId = rows[0].id;
+      }
+
+      const statusPillMap = {
+        pending: '<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase bg-amber-50 text-amber-700 border border-amber-200">Pending</span>',
+        approved: '<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase bg-emerald-50 text-emerald-700 border border-emerald-200">Approved</span>',
+        forwarded: '<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold uppercase bg-indigo-50 text-indigo-700 border border-indigo-200">Forwarded</span>'
+      };
+      const gaShortType = (t) => {
+        if (t === "Global Approval Forwarded by Me") return `<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold text-white" style="background-color:rgb(108,152,66)">Fwd by Me</span>`;
+        if (t === "Global Approval Forward Notification") return `<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold text-white" style="background-color:rgb(123,104,175)">Fwd Notif</span>`;
+        return `<span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold text-white" style="background-color:rgb(29,111,166)">Approval</span>`;
+      };
+
+      listEl.innerHTML = rows.map(item => {
+        const sel = item.id === state.gaSplitSelectedId;
+        const approvedArr = Array.isArray(item.approvedBy) ? item.approvedBy : [];
+        const pendingArr = Array.isArray(item.pendingBy) ? item.pendingBy : [];
+        const qs = (state.gaQueue || []).filter(x => String(x.code) === String(item.code));
+        return `
+          <button type="button" data-gasplit-id="${escapeHtml(item.id)}" class="w-full text-left px-3 py-2.5 transition-colors border-l-2 ${sel ? 'bg-indigo-50/80 border-l-indigo-600' : (item.priority === 'Urgent' ? 'bg-rose-50/20 border-l-rose-400 hover:bg-slate-50' : 'bg-white border-l-transparent hover:bg-slate-50')}">
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1 min-w-0">
+                <code class="px-1 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold shrink-0">${escapeHtml(item.code)}</code>
+                ${statusPillMap[item.status] || statusPillMap.pending}
+                ${gaShortType(item.type)}
+                ${item.priority === 'Urgent' ? '<span class="px-1 py-0.5 rounded bg-rose-100 text-rose-700 text-[8.5px] font-bold uppercase">Urgent</span>' : ''}
+              </div>
+              ${qs.length ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[8.5px] font-bold shrink-0">QUEUED (${qs.length})</span>` : ''}
+            </div>
+            <div class="text-[11px] font-semibold text-slate-900 line-clamp-2 mt-1 leading-snug">${escapeHtml(item.subject)}</div>
+            <div class="mt-1">${renderWaConfirmBadge(item.waConfirm, "global-approval", item.id)}</div>
+            <div class="flex items-center justify-between gap-2 mt-1">
+              <span class="text-[9.5px] text-slate-500 truncate">${escapeHtml(item.insertedByName || '')}${item.insertedById ? ` (${escapeHtml(item.insertedById)})` : ''}${item.insertedAt ? ` · ${escapeHtml(item.insertedAt)}` : ''}</span>
+              <span class="flex items-center gap-1 shrink-0">
+                <span class="count-circle bg-emerald-100 text-emerald-800" title="Already Approved">${approvedArr.length}</span>
+                <span class="count-circle bg-amber-100 text-amber-800" title="Approval Pending">${pendingArr.length}</span>
+              </span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      const activeItem = rows.find(x => x.id === state.gaSplitSelectedId) || rows[0];
+      if (
+        activeItem.cachedAppPdf &&
+        Array.isArray(activeItem.cachedAppPdf.pages) &&
+        activeItem.cachedAppPdf.pages.length &&
+        !(state.gaPreviewDismissed && state.gaPreviewDismissed[activeItem.id]) &&
+        !(state.gaInlinePreview && state.gaInlinePreview[activeItem.id])
+      ) {
+        if (!state.gaInlinePreview) state.gaInlinePreview = {};
+        state.gaInlinePreview[activeItem.id] = {
+          url: activeItem.cachedAppPdf.url,
+          label: activeItem.cachedAppPdf.name || `Application (${activeItem.code})`,
+          loading: false,
+          pages: activeItem.cachedAppPdf.pages,
+          skippedPages: activeItem.cachedAppPdf.skippedPages || []
+        };
+      }
+
+      const activeQs = (state.gaQueue || []).filter(x => String(x.code) === String(activeItem.code));
+      const queuedHtml = activeQs.map(q => {
+        const lbl = q.action === 'not_recommended' ? 'NOT REC' : q.action === 'upload' ? `UPLOAD: ${q.fileName || 'file'}` : q.action === 'forward' ? `FWD → ${q.forwardTo || 'creator'}` : q.action.toUpperCase();
+        return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[9px] font-bold">${escapeHtml(lbl)} <button type="button" data-gaaction="unqueue" data-id="${escapeHtml(activeItem.id)}" class="text-rose-600 hover:text-rose-800 ml-0.5" title="Remove queued action(s)">✕</button></span>`;
+      }).join("");
+      const fwdOpts = (Array.isArray(activeItem.forwardOptions) && activeItem.forwardOptions.length)
+        ? activeItem.forwardOptions
+        : [{ value: "creator", label: "Creator" }];
+
+      detailEl.innerHTML = `
+        <div class="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <code class="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">${escapeHtml(activeItem.code)}</code>
+              ${statusPillMap[activeItem.status] || statusPillMap.pending}
+              ${gaShortType(activeItem.type)}
+              <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(activeItem.subject)}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-1 shrink-0">${queuedHtml}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input data-ga-comment-row="${escapeHtml(activeItem.id)}" value="${escapeHtml(activeItem.comment || '')}" type="text" placeholder="Comment (required for Fwd)..." class="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-[11px] text-slate-800 focus:outline-none focus:bg-white focus:border-indigo-500" />
+            <button type="button" data-gaaction="approve" data-id="${escapeHtml(activeItem.id)}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold" title="Queue Recommended (Approve)">Rec</button>
+            <button type="button" data-gaaction="not_recommended" data-id="${escapeHtml(activeItem.id)}" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-semibold" title="Queue Not Recommended">Not Rec</button>
+            <select data-ga-fwdto-row="${escapeHtml(activeItem.id)}" class="bg-white border border-amber-300 rounded px-1.5 py-1 text-[10px] font-semibold text-amber-900 focus:outline-none focus:border-amber-500 max-w-[140px]" title="Forward To recipient">
+              ${fwdOpts.map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join("")}
+            </select>
+            <button type="button" data-gaaction="forward" data-id="${escapeHtml(activeItem.id)}" class="px-2.5 py-1 rounded border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-[10px] font-semibold" title="Queue Forward">Fwd</button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto p-3">${renderGaDrawer(activeItem)}</div>
+      `;
+      detailEl.querySelector('[data-gaaction="close"]')?.remove();
+    }
+
+    function renderHrmsSplitView(rows) {
+      syncHrmsLayoutButtons();
+      if (state.hrmsLayoutMode !== "split") return;
+      const listEl = document.getElementById("hrmsSplitList");
+      const detailEl = document.getElementById("hrmsSplitDetail");
+      const cntEl = document.getElementById("hrmsSplitCount");
+      if (!listEl || !detailEl) return;
+      if (cntEl) cntEl.textContent = `${rows.length}`;
+
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No HRMS approvals match filters.</div>`;
+        detailEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">Select an HRMS item to review</div>`;
+        return;
+      }
+
+      if (!state.hrmsSplitSelectedRef || !rows.some(x => String(x.refNo) === String(state.hrmsSplitSelectedRef))) {
+        state.hrmsSplitSelectedRef = rows[0].refNo;
+      }
+
+      listEl.innerHTML = rows.map((item, idx) => {
+        const sel = String(item.refNo) === String(state.hrmsSplitSelectedRef);
+        const q = (state.hrmsQueue || []).find(x => String(x.refNo) === String(item.refNo));
+        return `
+          <button type="button" data-hrmssplit-ref="${escapeHtml(item.refNo)}" class="w-full text-left px-3 py-2.5 transition-colors border-l-2 ${sel ? 'bg-indigo-50/80 border-l-indigo-600' : 'bg-white border-l-transparent hover:bg-slate-50'}">
+            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+              <div class="flex items-center gap-1 min-w-0">
+                <span class="text-[9.5px] font-bold text-slate-400 shrink-0">#${idx + 1}</span>
+                <code class="px-1 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-bold shrink-0">${escapeHtml(item.refNo)}</code>
+                <span class="px-1.5 py-0.5 rounded text-[8.5px] font-bold border ${hrmsTypeBadgeClass(item.type)}">${escapeHtml(item.type)}</span>
+              </div>
+              <span class="text-[9.5px] text-slate-400 font-mono shrink-0">${escapeHtml(item.submitDate || '')}</span>
+            </div>
+            <div class="text-[11.5px] font-semibold text-slate-900 mt-1 truncate">${escapeHtml(item.applicant || '')}</div>
+            ${item.summary ? `<div class="text-[10px] text-slate-600 line-clamp-2 mt-0.5 leading-snug">${escapeHtml(item.summary)}</div>` : ''}
+            <div class="flex items-center justify-between gap-2 mt-1">
+              <span class="text-[9.5px] text-slate-400 truncate">${escapeHtml([item.department, item.location, item.event].filter(Boolean).join(' · '))}</span>
+              <span class="flex items-center gap-1 shrink-0">
+                ${item.remainDays !== "" && item.remainDays !== undefined ? `<span class="px-1 py-0.5 rounded text-[8.5px] font-bold ${Number(item.remainDays) <= 0 ? 'bg-rose-50 text-rose-700 border border-rose-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200'}">Remain: ${escapeHtml(item.remainDays)}d</span>` : ''}
+                ${q ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[8.5px] font-bold">QUEUED: ${q.action === 'deny' ? 'DENY' : 'APPROVE'}</span>` : ''}
+              </span>
+            </div>
+          </button>
+        `;
+      }).join("");
+
+      const activeItem = rows.find(x => String(x.refNo) === String(state.hrmsSplitSelectedRef)) || rows[0];
+      const activeQ = (state.hrmsQueue || []).find(x => String(x.refNo) === String(activeItem.refNo));
+      const commentVal = state.hrmsComments[activeItem.refNo] !== undefined ? state.hrmsComments[activeItem.refNo] : (activeQ?.comment || "");
+
+      detailEl.innerHTML = `
+        <div class="shrink-0 bg-white border-b border-slate-200 px-3.5 py-2 space-y-1.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex flex-wrap items-center gap-1.5 min-w-0">
+              <code class="px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[11px] font-bold shrink-0">${escapeHtml(activeItem.refNo)}</code>
+              <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase border ${hrmsTypeBadgeClass(activeItem.type)}">${escapeHtml(activeItem.type)}</span>
+              <span class="text-xs font-bold text-slate-900 truncate">${escapeHtml(activeItem.applicant || '')}</span>
+              ${activeItem.aliveText ? `<span class="text-[10px] font-semibold text-emerald-700">${escapeHtml(activeItem.aliveText)}</span>` : ''}
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${activeQ ? `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[9px] font-bold">QUEUED: ${activeQ.action === 'deny' ? 'DENY' : 'APPROVE'} <button type="button" data-hrmsaction="unqueue" data-ref="${escapeHtml(activeItem.refNo)}" class="text-rose-600 hover:text-rose-800 ml-0.5" title="Remove from queue">✕</button></span>` : ''}
+              ${activeItem.detailUrl ? `<a href="${escapeHtml(activeItem.detailUrl)}" target="_blank" rel="noopener" class="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800">↗ Open in HRMS</a>` : ''}
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <input data-hrms-comment="${escapeHtml(activeItem.refNo)}" type="text" value="${escapeHtml(commentVal)}" placeholder="Remarks (optional)..." class="flex-1 min-w-[180px] bg-slate-50 border border-slate-200 rounded px-2.5 py-1 text-[11px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+            ${activeItem.canApprove ? `<button type="button" data-hrmsaction="approve" data-ref="${escapeHtml(activeItem.refNo)}" class="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[10px] font-semibold">${escapeHtml(activeItem.approveLabel || 'Recommend')}</button>` : ''}
+            ${activeItem.canDeny ? `<button type="button" data-hrmsaction="deny" data-ref="${escapeHtml(activeItem.refNo)}" class="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-semibold">Deny</button>` : ''}
+            ${(!activeItem.canApprove && !activeItem.canDeny) ? `<span class="px-2 py-0.5 rounded bg-slate-100 text-slate-500 text-[10px] font-semibold">No action controls</span>` : ''}
+          </div>
+        </div>
+        <div class="flex-1 overflow-y-auto p-3">${renderHrmsDrawer(activeItem)}</div>
+      `;
+      detailEl.querySelector('[data-hrmsaction="close"]')?.remove();
+    }
+
+    function syncMailLayoutButtons() {
+      const isSplit = state.mailLayoutMode === "split";
+      const sWrap = document.getElementById("mailSplitContainer");
+      const tWrap = document.getElementById("mailTableWrap");
+      if (sWrap) sWrap.classList.toggle("hidden", !isSplit);
+      if (tWrap) tWrap.classList.toggle("hidden", isSplit);
+      const bS = document.getElementById("btnMailViewSplit");
+      const bT = document.getElementById("btnMailViewTable");
+      if (bS) bS.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+      if (bT) bT.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${!isSplit ? "bg-white text-indigo-800 shadow-sm" : "text-slate-600"}`;
+    }
+
+    function syncWpLayoutButtons() {
+      const isSplit = state.wpLayoutMode === "split";
+      const sWrap = document.getElementById("othersSplitContainer");
+      const tWrap = document.getElementById("othersTableWrap");
+      if (sWrap) sWrap.classList.toggle("hidden", !isSplit);
+      if (tWrap) tWrap.classList.toggle("hidden", isSplit);
+      const bS = document.getElementById("btnWpViewSplit");
+      const bT = document.getElementById("btnWpViewTable");
+      if (bS) bS.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${isSplit ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}`;
+      if (bT) bT.className = `px-2 py-0.5 rounded text-[10px] font-semibold ${!isSplit ? "bg-white text-emerald-800 shadow-sm" : "text-slate-600"}`;
+    }
+
+    function renderMailSplitView(rows, isSent) {
+      syncMailLayoutButtons();
+      if (state.mailLayoutMode !== "split") return;
+      const listEl = document.getElementById("mailSplitList");
+      const detailEl = document.getElementById("mailSplitDetail");
+      const cntEl = document.getElementById("mailSplitCount");
+      if (!listEl || !detailEl) return;
+      if (cntEl) cntEl.textContent = `${rows.length}`;
+
+      if (!rows.length) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No emails match filters.</div>`;
+        detailEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-400">Select an email to read</div>`;
+        return;
+      }
+
+      if (!state.mailOpenId || !rows.some(m => m.id === state.mailOpenId)) {
+        state.mailOpenId = rows[0].id;
+        fetchMailMessageCached(state.mailOpenId).then(() => { if (state.activeTab === "mail" && state.mailLayoutMode === "split") renderMail(); });
+      }
+
+      listEl.innerHTML = rows.slice(0, 150).map(m => {
+        const sel = m.id === state.mailOpenId;
+        const primary = isSent ? (m.to || "Sent") : (m.senderName || m.senderEmail || "Unknown");
+        return `
+          <div class="relative group">
+            <button type="button" data-msplit-id="${escapeHtml(m.id)}" class="w-full text-left px-3 py-2.5 ${!isSent ? 'pr-8' : ''} transition-colors border-l-2 ${sel ? 'bg-indigo-50/80 border-l-indigo-600' : (!isSent && m.unread ? 'bg-blue-50/30 border-l-blue-500 hover:bg-slate-50' : 'bg-white border-l-transparent hover:bg-slate-50')}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11.5px] truncate ${!isSent && m.unread ? 'font-bold text-slate-900' : 'font-semibold text-slate-700'}">${escapeHtml(primary)}</span>
+                <span class="text-[9.5px] text-slate-400 font-mono shrink-0">${escapeHtml(m.time)}</span>
+              </div>
+              <div class="flex items-center gap-1 mt-0.5">
+                ${!isSent && m.toMe ? '<span class="px-1 rounded text-[8.5px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">TO</span>' : ''}
+                ${m.hasAttachments ? '<span class="text-[9.5px] shrink-0">📎</span>' : ''}
+                <span class="text-[11px] truncate ${!isSent && m.unread ? 'font-bold text-slate-900' : 'font-medium text-slate-700'}">${escapeHtml(m.subject)}</span>
+              </div>
+              <div class="text-[10px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">${escapeHtml(m.snippet || "(no preview)")}</div>
+            </button>
+            ${!isSent ? `<button type="button" data-msplit-close="${escapeHtml(m.id)}" title="Mark Closed" class="hidden group-hover:flex items-center justify-center absolute right-1.5 top-2 w-5 h-5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white text-[10px] font-bold transition-colors">✓</button>` : ''}
+          </div>
+        `;
+      }).join("");
+
+      const activeMail = rows.find(m => m.id === state.mailOpenId) || rows[0];
+      // Extract the inner HTML of renderMailInlineDrawer (stripping the <tr><td ...>...</td></tr> wrapper)
+      const drawerWrapped = renderMailInlineDrawer(activeMail, isSent);
+      const innerMatch = drawerWrapped.match(/<td[^>]*>([\s\S]*)<\/td>/i);
+      detailEl.innerHTML = innerMatch ? innerMatch[1] : drawerWrapped;
+      // Hide table collapse button in split reading pane
+      detailEl.querySelector('[data-mailinline="collapse"]')?.remove();
+    }
+
+    function renderOthersSplitView(streams) {
+      syncWpLayoutButtons();
+      if (state.wpLayoutMode !== "split") return;
+      const listEl = document.getElementById("othersSplitList");
+      const detailEl = document.getElementById("othersSplitDetail");
+      if (!listEl || !detailEl) return;
+
+      const flat = [];
+      for (const st of streams || []) {
+        for (const it of st.items || []) {
+          flat.push({ stream: st, item: it, key: `${st.id}::${it.id}` });
+        }
+      }
+      flat.sort((a, b) => (Number(b.item.ts) || 0) - (Number(a.item.ts) || 0));
+
+      if (!flat.length) {
+        listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-400">No WhatsApp chats match filters.</div>`;
+        detailEl.innerHTML = `<div class="h-full flex items-center justify-center text-xs text-slate-500">Select a chat to view messages</div>`;
+        return;
+      }
+
+      if (!state.wpSplitSelectedKey || !flat.some(x => x.key === state.wpSplitSelectedKey)) {
+        state.wpSplitSelectedKey = flat[0].key;
+      }
+
+      listEl.innerHTML = flat.slice(0, 120).map(({ stream, item, key }) => {
+        const sel = key === state.wpSplitSelectedKey;
+        const title = (item.group && item.group !== "Direct") ? item.group : (item.sender || stream.title);
+        return `
+          <button type="button" data-wpsplit-key="${escapeHtml(key)}" class="w-full text-left px-3 py-2.5 transition-colors border-l-2 ${sel ? 'bg-emerald-50 border-l-emerald-600' : (item.unread ? 'bg-white border-l-blue-500 hover:bg-slate-50' : 'bg-white border-l-transparent hover:bg-slate-50')}">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[11.5px] font-bold text-slate-900 truncate">${escapeHtml(title)}</span>
+              <span class="text-[9.5px] text-slate-400 font-mono shrink-0">${escapeHtml(item.time)}</span>
+            </div>
+            <div class="flex items-center gap-1 mt-0.5">
+              <span class="px-1.5 rounded text-[8.5px] font-bold uppercase border ${stream.badgeClass}">${escapeHtml(stream.badgeLabel)}</span>
+              ${item.unread ? '<span class="px-1 rounded text-[8.5px] font-bold bg-blue-600 text-white">UNREAD</span>' : ''}
+              ${!item.replied ? '<span class="px-1 rounded text-[8.5px] font-bold bg-amber-100 text-amber-800">UNREPLIED</span>' : ''}
+            </div>
+            <div class="text-[10.5px] text-slate-600 line-clamp-2 mt-0.5 leading-snug">${escapeHtml(item.text || item.subject || "(media)")}</div>
+          </button>
+        `;
+      }).join("");
+
+      const active = flat.find(x => x.key === state.wpSplitSelectedKey) || flat[0];
+      const { stream, item } = active;
+      const activeTitle = (item.group && item.group !== "Direct") ? item.group : (item.sender || stream.title);
+      const history = Array.isArray(item.history) && item.history.length
+        ? item.history
+        : [{ id: item.id, fromMe: false, sender: item.sender, text: item.text, time: item.time, mediaUrl: item.mediaUrl, thumbUrl: item.thumbUrl, fileUrl: item.fileUrl, fileName: item.fileName, fileSize: item.fileSize, isTagged: stream.id === "oth-tag" }];
+      const targetJid = item.groupJid || item.chatJid || item.jid || item.phone || "";
+
+      // Locate tagged message index for Jump-to-Tag highlighting & auto-scroll
+      let targetIdx = history.findIndex(h => h.isTagged === true);
+      if (targetIdx === -1 && item.msgId) {
+        targetIdx = history.findIndex(h => h.id === item.msgId);
+      }
+      if (targetIdx === -1 && stream.id === "oth-tag" && item.text) {
+        const prefix = String(item.text).replace(/\s+/g, " ").trim().slice(0, 40).toLowerCase();
+        if (prefix.length >= 8) {
+          targetIdx = history.findIndex(h => String(h.text || "").replace(/\s+/g, " ").trim().toLowerCase().includes(prefix));
+        }
+      }
+
+      const highlightTagHtml = (raw) => {
+        const safe = escapeHtml(raw || "");
+        return safe.replace(/@Seum(?:\s+CPSM)?/gi, m => `<mark class="bg-amber-200 text-amber-950 px-1 rounded font-semibold">${m}</mark>`);
+      };
+
+      const renderWpBubbleContent = (h) => {
+        const rawText = String(h.text || "");
+        const rawFileUrl = h.fileUrl
+          || ((h.isDoc || /\.(xlsx?|pdf|docx?|csv|pptx?|zip)$/i.test(h.mediaUrl || "")) ? h.mediaUrl : "")
+          || ((/^\[File\]/i.test(rawText) && h.hasRealKey && h.id) ? `/api/others/wp/media/${encodeURIComponent(h.id)}` : "");
+        const rawFileName = h.fileName || (rawText.match(/^\[File\]\s*([^\r\n]+)$/i)?.[1]?.trim()) || "Download Attachment";
+        const fSize = Number(h.fileSize) || 0;
+        const sizeLabel = fSize > 0 ? (fSize >= 1048576 ? `${(fSize / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(fSize / 1024))} KB`) : "";
+        const iconEmoji = /\.xlsx?$|\.csv$/i.test(rawFileName) ? "📊" : (/\.pdf$/i.test(rawFileName) ? "📄" : "📎");
+        const fileCardHtml = rawFileUrl
+          ? `<a href="${escapeHtml(rawFileUrl)}" target="_blank" rel="noopener" class="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-50 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-300 text-slate-800 transition-colors max-w-full">
+               <span class="w-8 h-8 rounded-md bg-emerald-100 text-emerald-800 flex items-center justify-center text-sm shrink-0">${iconEmoji}</span>
+               <span class="min-w-0 flex-1">
+                 <span class="block text-[11px] font-semibold text-indigo-700 truncate">${escapeHtml(rawFileName)}</span>
+                 <span class="block text-[9.5px] text-slate-500">${sizeLabel ? escapeHtml(sizeLabel) + " · " : ""}Click to download</span>
+               </span>
+             </a>`
+          : "";
+        const imgHtml = (!rawFileUrl && (h.mediaUrl || h.thumbUrl))
+          ? `<img src="${escapeHtml(h.mediaUrl || h.thumbUrl)}" onerror="this.style.display='none'" class="max-h-56 rounded border border-slate-200 cursor-pointer" onclick="window.open('${escapeHtml(h.mediaUrl || h.thumbUrl)}','_blank')" />`
+          : "";
+        const isPureFileText = !!rawFileUrl && /^\[File\]\s*[^\r\n]+$/i.test(rawText.trim());
+        const textHtml = isPureFileText ? "" : `<div class="whitespace-pre-wrap break-words leading-relaxed">${highlightTagHtml(rawText)}</div>`;
+        return `${fileCardHtml}${imgHtml}${textHtml}`;
+      };
+
+      detailEl.innerHTML = `
+        <div class="shrink-0 bg-[#f0f2f5] border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(activeTitle)}</div>
+            <div class="text-[10px] text-slate-500 truncate">${escapeHtml(item.sender || "")} · ${escapeHtml(item.time || "")}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            ${targetIdx >= 0 ? `<button id="btnWpJumpTag" type="button" class="px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[10px] font-semibold text-amber-900">📍 Jump to Tag</button>` : ''}
+            <button type="button" data-wpsplit-act="read" data-stream="${escapeHtml(stream.id)}" data-item="${escapeHtml(item.id)}" class="px-2 py-1 rounded border border-slate-300 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-700">Mark Read</button>
+            <button type="button" data-wpsplit-act="close" data-stream="${escapeHtml(stream.id)}" data-item="${escapeHtml(item.id)}" class="px-2 py-1 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-[10px] font-semibold text-rose-700">✓ Mark Closed</button>
+          </div>
+        </div>
+        <div id="wpSplitMessages" class="flex-1 overflow-y-auto p-3 space-y-2">
+          ${history.map((h, idx) => {
+            const isTarget = idx === targetIdx;
+            return `
+            <div ${isTarget ? 'id="wpSplitTargetMsg"' : ''} class="flex ${h.fromMe ? 'justify-end' : 'justify-start'}">
+              <div class="max-w-[82%] rounded-xl px-3 py-2 shadow-sm text-[11.5px] space-y-1 ${isTarget ? 'ring-2 ring-amber-400 bg-amber-50 text-slate-900' : (h.fromMe ? 'bg-[#d9fdd3] text-slate-900' : 'bg-white text-slate-900')}">
+                ${isTarget ? `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[9px] font-bold">📍 TAGGED YOU</div>` : ''}
+                ${!h.fromMe && h.sender ? `<div class="text-[9.5px] font-bold text-emerald-800">${escapeHtml(h.sender)}</div>` : ''}
+                ${renderWpBubbleContent(h)}
+                <div class="text-[9px] text-slate-400 text-right font-mono">${escapeHtml(h.time || "")}</div>
+              </div>
+            </div>
+          `;
+          }).join("")}
+        </div>
+        <div class="shrink-0 bg-[#f0f2f5] border-t border-slate-200 px-3 py-2 flex items-center gap-2">
+          <input id="wpSplitReplyInput" type="text" placeholder="${targetJid ? 'Type a WhatsApp reply...' : 'Reply unavailable (no chat JID)'}" ${targetJid ? '' : 'disabled'} class="flex-1 bg-white border border-slate-200 rounded-full px-3.5 py-1.5 text-xs focus:outline-none focus:border-emerald-600" />
+          <button id="wpSplitSendBtn" type="button" data-jid="${escapeHtml(targetJid)}" data-stream="${escapeHtml(stream.id)}" data-item="${escapeHtml(item.id)}" ${targetJid ? '' : 'disabled'} class="px-4 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 text-white text-xs font-semibold">Send</button>
+        </div>
+      `;
+      const msgBox = document.getElementById("wpSplitMessages");
+      const targetEl = document.getElementById("wpSplitTargetMsg");
+      if (targetEl && msgBox) {
+        targetEl.scrollIntoView({ block: "center", behavior: "auto" });
+      } else if (msgBox) {
+        msgBox.scrollTop = msgBox.scrollHeight;
+      }
+    }
+
+    document.getElementById("btnMailViewSplit")?.addEventListener("click", () => { state.mailLayoutMode = "split"; try { localStorage.setItem("ucp_mail_layout", "split"); } catch {} renderMail(); });
+    document.getElementById("btnMailViewTable")?.addEventListener("click", () => { state.mailLayoutMode = "table"; try { localStorage.setItem("ucp_mail_layout", "table"); } catch {} renderMail(); });
+    document.getElementById("mailSplitSearch")?.addEventListener("input", e => { state.mailFilterText = e.target.value; renderMail(); });
+    document.getElementById("mailSplitList")?.addEventListener("click", async e => {
+      const closeBtn = e.target.closest("button[data-msplit-close]");
+      if (closeBtn) {
+        e.stopPropagation();
+        const id = closeBtn.getAttribute("data-msplit-close");
+        closeBtn.disabled = true;
+        try {
+          const r = await fetch("/api/mail/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || "Close failed");
+          state.mailItems = d.items || [];
+          if (state.mailOpenId === id) { state.mailOpenId = null; state.mailReplyMode = null; }
+          if (typeof updateMailSourceBadge === "function") updateMailSourceBadge(d);
+          renderMail();
+          if (typeof refreshShellSummary === "function") refreshShellSummary();
+          if (typeof renderTabs === "function") renderTabs();
+          showToast("Mail closed & removed from list");
+        } catch (err) {
+          closeBtn.disabled = false;
+          showToast("Close error: " + (err.message || "failed"));
+        }
+        return;
+      }
+      const btn = e.target.closest("button[data-msplit-id]");
+      if (!btn) return;
+      const id = btn.dataset.msplitId;
+      state.mailOpenId = id;
+      state.mailReplyMode = null;
+      renderMail();
+      await fetchMailMessageCached(id);
+      if (state.mailOpenId === id) renderMail();
+    });
+    document.getElementById("mailSplitDetail")?.addEventListener("click", async e => {
+      const target = e.target.closest("[data-mailinline], [data-mailaction]");
+      if (!target) return;
+      // Reuse existing mailBody click handlers by forwarding key actions
+      const inlineAct = target.dataset.mailinline;
+      if (inlineAct === "mode") {
+        state.mailReplyMode = state.mailReplyMode === target.dataset.mode ? null : target.dataset.mode;
+        renderMail();
+        return;
+      }
+      if (inlineAct === "cancel-reply") { state.mailReplyMode = null; renderMail(); return; }
+      if (inlineAct === "send-reply") { await sendInlineMailReply(target.dataset.mailId); return; }
+      if (inlineAct === "toggle-view") { state.mailViewMode = state.mailViewMode === "html" ? "text" : "html"; renderMail(); return; }
+      if (inlineAct === "toggle-chain") {
+        const cid = target.dataset.chainId;
+        state.mailChainExpanded[cid] = !state.mailChainExpanded[cid];
+        renderMail();
+        if (state.mailChainExpanded[cid] && !state.mailDetailsCache[cid]?.item) {
+          await fetchMailMessageCached(cid);
+          renderMail();
+        }
+        return;
+      }
+      const mAct = target.dataset.mailaction;
+      if (mAct === "close") {
+        const id = target.getAttribute("data-mail-id");
+        target.disabled = true;
+        try {
+          const r = await fetch("/api/mail/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || "Close failed");
+          state.mailItems = d.items || [];
+          if (state.mailOpenId === id) { state.mailOpenId = null; state.mailReplyMode = null; }
+          if (typeof updateMailSourceBadge === "function") updateMailSourceBadge(d);
+          renderMail();
+          if (typeof refreshShellSummary === "function") refreshShellSummary();
+          if (typeof renderTabs === "function") renderTabs();
+          showToast("Mail closed & removed from list");
+        } catch (err) {
+          target.disabled = false;
+          showToast("Close error: " + (err.message || "failed"));
+        }
+        return;
+      }
+      if (mAct === "toggle-read") {
+        const id = target.dataset.mailId;
+        const markRead = target.dataset.isUnread === "1";
+        await fetch("/api/mail/read", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, isRead: markRead }) });
+        loadLiveMail();
+      }
+    });
+
+    document.getElementById("btnWpViewSplit")?.addEventListener("click", () => { state.wpLayoutMode = "split"; try { localStorage.setItem("ucp_wp_layout", "split"); } catch {} renderOthers(); });
+    document.getElementById("btnWpViewTable")?.addEventListener("click", () => { state.wpLayoutMode = "table"; try { localStorage.setItem("ucp_wp_layout", "table"); } catch {} renderOthers(); });
+    document.getElementById("othersSplitList")?.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-wpsplit-key]");
+      if (!btn) return;
+      state.wpSplitSelectedKey = btn.dataset.wpsplitKey;
+      renderOthers();
+    });
+    document.getElementById("othersSplitDetail")?.addEventListener("keydown", e => {
+      if (e.key === "Enter" && e.target.id === "wpSplitReplyInput") {
+        e.preventDefault();
+        document.getElementById("wpSplitSendBtn")?.click();
+      }
+    });
+    document.getElementById("othersSplitDetail")?.addEventListener("click", async e => {
+      const jumpBtn = e.target.closest("#btnWpJumpTag");
+      if (jumpBtn) {
+        document.getElementById("wpSplitTargetMsg")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      const sendBtn = e.target.closest("#wpSplitSendBtn");
+      if (sendBtn) {
+        const jid = sendBtn.dataset.jid;
+        const inp = document.getElementById("wpSplitReplyInput");
+        const txt = (inp?.value || "").trim();
+        if (!jid || !txt) return;
+        sendBtn.disabled = true;
+        try {
+          const r = await fetch("/api/others/wp/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jid, text: txt }) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || "Send failed");
+          inp.value = "";
+          showToast("WhatsApp reply sent!");
+          const wp = await fetch("/api/others/wp", { cache: "no-store" }).then(res => res.json()).catch(() => null);
+          if (wp && Array.isArray(wp.streams)) {
+            state.others = wp.streams;
+            if (wp.counts) state.othersCounts = wp.counts;
+            renderOthers();
+            if (typeof refreshShellSummary === "function") refreshShellSummary();
+            if (typeof renderTabs === "function") renderTabs();
+          }
+        } catch (err) {
+          showToast("WP send error: " + (err.message || "failed"));
+        } finally {
+          sendBtn.disabled = false;
+        }
+        return;
+      }
+      const actBtn = e.target.closest("button[data-wpsplit-act]");
+      if (!actBtn) return;
+      const act = actBtn.dataset.wpsplitAct;
+      const itemId = actBtn.dataset.item;
+      if (act === "close") {
+        actBtn.disabled = true;
+        try {
+          const r = await fetch("/api/others/wp/close", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId }) });
+          const d = await r.json();
+          if (!r.ok || !d.ok) throw new Error(d.error || "Close failed");
+          if (Array.isArray(d.streams)) state.others = d.streams;
+          if (d.counts) state.othersCounts = d.counts;
+          state.wpSplitSelectedKey = null;
+          renderOthers();
+          if (typeof refreshShellSummary === "function") refreshShellSummary();
+          if (typeof renderTabs === "function") renderTabs();
+          showToast("Marked closed & removed from list");
+        } catch (err) {
+          actBtn.disabled = false;
+          showToast("Close error: " + (err.message || "failed"));
+        }
+      } else if (act === "read") {
+        const st = state.others.find(x => x.id === actBtn.dataset.stream);
+        const it = st?.items.find(x => x.id === itemId);
+        if (it) { it.unread = false; renderOthers(); if (typeof refreshShellSummary === "function") refreshShellSummary(); }
+      }
+    });
+
+    function initSplitResizer({ containerId, leftId, resizerId, rightId, storageKey, defaultPct = 34 }) {
+      const container = document.getElementById(containerId);
+      const leftEl = document.getElementById(leftId);
+      const resizerEl = document.getElementById(resizerId);
+      const rightEl = document.getElementById(rightId);
+      if (!container || !leftEl || !resizerEl || !rightEl) return;
+
+      const clamp = (v) => Math.max(20, Math.min(75, v));
+      const applyPct = (pct) => {
+        if (window.innerWidth < 768) {
+          leftEl.style.width = "";
+          return;
+        }
+        leftEl.style.width = `${clamp(pct).toFixed(1)}%`;
+      };
+
+      let savedPct = defaultPct;
+      try {
+        const raw = Number(localStorage.getItem(storageKey));
+        if (Number.isFinite(raw) && raw >= 20 && raw <= 75) savedPct = raw;
+      } catch {}
+      applyPct(savedPct);
+
+      let dragging = false;
+      resizerEl.addEventListener("mousedown", (e) => {
+        if (window.innerWidth < 768) return;
+        e.preventDefault();
+        dragging = true;
+        document.body.classList.add("select-none");
+        document.body.style.cursor = "col-resize";
+        rightEl.style.pointerEvents = "none";
+      });
+      document.addEventListener("mousemove", (e) => {
+        if (!dragging) return;
+        const rect = container.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const pct = clamp(((e.clientX - rect.left) / rect.width) * 100);
+        savedPct = pct;
+        leftEl.style.width = `${pct.toFixed(1)}%`;
+      });
+      document.addEventListener("mouseup", () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove("select-none");
+        document.body.style.cursor = "";
+        rightEl.style.pointerEvents = "";
+        try { localStorage.setItem(storageKey, savedPct.toFixed(1)); } catch {}
+      });
+      resizerEl.addEventListener("dblclick", () => {
+        savedPct = defaultPct;
+        applyPct(savedPct);
+        try { localStorage.setItem(storageKey, String(defaultPct)); } catch {}
+        showToast("Split width reset");
+      });
+      window.addEventListener("resize", () => applyPct(savedPct));
+    }
+
+    initSplitResizer({ containerId: "othersSplitContainer", leftId: "othersSplitLeft", resizerId: "othersSplitResizer", rightId: "othersSplitDetail", storageKey: "ucp_wp_split_pct", defaultPct: 34 });
+    initSplitResizer({ containerId: "mailSplitContainer", leftId: "mailSplitLeft", resizerId: "mailSplitResizer", rightId: "mailSplitDetail", storageKey: "ucp_mail_split_pct", defaultPct: 34 });
+    initSplitResizer({ containerId: "gaSplitContainer", leftId: "gaSplitLeft", resizerId: "gaSplitResizer", rightId: "gaSplitDetail", storageKey: "ucp_ga_split_pct", defaultPct: 34 });
+    initSplitResizer({ containerId: "hrmsSplitContainer", leftId: "hrmsSplitLeft", resizerId: "hrmsSplitResizer", rightId: "hrmsSplitDetail", storageKey: "ucp_hrms_split_pct", defaultPct: 34 });
+
+    document.getElementById("btnGaViewSplit")?.addEventListener("click", () => { state.gaLayoutMode = "split"; try { localStorage.setItem("ucp_ga_layout", "split"); } catch {} renderGlobalApprovals(); });
+    document.getElementById("btnGaViewTable")?.addEventListener("click", () => { state.gaLayoutMode = "table"; try { localStorage.setItem("ucp_ga_layout", "table"); } catch {} renderGlobalApprovals(); });
+    document.getElementById("gaSplitSearch")?.addEventListener("input", e => {
+      state.gaFilterSubject = e.target.value;
+      const fs = document.getElementById("gaFilterSubject");
+      if (fs && fs.value !== e.target.value) fs.value = e.target.value;
+      renderGlobalApprovals();
+    });
+    document.getElementById("gaSplitType")?.addEventListener("change", e => {
+      state.gaFilterType = e.target.value;
+      const ft = document.getElementById("gaFilterType");
+      if (ft && ft.value !== e.target.value) ft.value = e.target.value;
+      renderGlobalApprovals();
+    });
+    document.getElementById("gaSplitList")?.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-gasplit-id]");
+      if (!btn) return;
+      state.gaSplitSelectedId = btn.dataset.gasplitId;
+      renderGlobalApprovals();
+    });
+    const gaSplitDetailEl = document.getElementById("gaSplitDetail");
+    if (gaSplitDetailEl) {
+      gaSplitDetailEl.addEventListener("click", handleGaClick);
+      gaSplitDetailEl.addEventListener("input", handleGaInput);
+    }
+
+    document.getElementById("btnHrmsViewSplit")?.addEventListener("click", () => { state.hrmsLayoutMode = "split"; try { localStorage.setItem("ucp_hrms_layout", "split"); } catch {} renderHrms(); });
+    document.getElementById("btnHrmsViewTable")?.addEventListener("click", () => { state.hrmsLayoutMode = "table"; try { localStorage.setItem("ucp_hrms_layout", "table"); } catch {} renderHrms(); });
+    document.getElementById("hrmsSplitSearch")?.addEventListener("input", e => {
+      state.hrmsFilterRef = e.target.value;
+      const fr = document.getElementById("hrmsFilterRef");
+      if (fr && fr.value !== e.target.value) fr.value = e.target.value;
+      renderHrms();
+    });
+    document.getElementById("hrmsSplitList")?.addEventListener("click", e => {
+      const btn = e.target.closest("button[data-hrmssplit-ref]");
+      if (!btn) return;
+      state.hrmsSplitSelectedRef = btn.dataset.hrmssplitRef;
+      renderHrms();
+    });
+    const hrmsSplitDetailEl = document.getElementById("hrmsSplitDetail");
+    if (hrmsSplitDetailEl) {
+      hrmsSplitDetailEl.addEventListener("input", handleHrmsInput);
+      hrmsSplitDetailEl.addEventListener("click", (e) => handleHrmsClick(e, hrmsSplitDetailEl));
+    }
+
+    syncMailLayoutButtons();
+    syncWpLayoutButtons();
+    syncGaLayoutButtons();
+    syncHrmsLayoutButtons();
 
     // =========================================================================
     // MATRIX LIVE WORK LOG (Real-time SSE + Digit-Scramble Numbering + Rain BG)

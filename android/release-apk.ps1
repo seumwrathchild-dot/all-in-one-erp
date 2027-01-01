@@ -1,6 +1,6 @@
 param(
-  [string]$Version = "1.0.0",
-  [int]$VersionCode = 1,
+  [string]$Version = "1.1.0",
+  [int]$VersionCode = 2,
   [switch]$PublishGitHub
 )
 
@@ -26,44 +26,54 @@ if (-not (Test-Path $keystore)) {
   & "$jdkDir\bin\keytool.exe" -genkeypair -v -keystore $keystore -storepass "waltonerp2026" -keypass "waltonerp2026" -alias "waltonerp" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Walton ERP,O=Walton,C=BD" | Out-Null
 }
 
-Set-Content -Path (Join-Path $PSScriptRoot "local.properties") -Value ("sdk.dir=" + ($sdkDir -replace '\\', '/')) -Encoding ASCII
+[System.IO.File]::WriteAllText((Join-Path $PSScriptRoot "local.properties"), ("sdk.dir=" + ($sdkDir -replace '\\', '/')), [System.Text.Encoding]::ASCII)
 
-# Update version in app/build.gradle
+# Update version in app/build.gradle (UTF-8 without BOM)
 $gradleFile = Join-Path $PSScriptRoot "app\build.gradle"
-$content = Get-Content $gradleFile -Raw
+$content = [System.IO.File]::ReadAllText($gradleFile)
 $content = $content -replace 'versionCode\s+\d+', "versionCode $VersionCode"
 $content = $content -replace 'versionName\s+"[^"]+"', "versionName `"$Version`""
 [System.IO.File]::WriteAllText($gradleFile, $content, [System.Text.UTF8Encoding]::new($false))
 
 Push-Location $PSScriptRoot
 try {
-  & $gradleBin assembleRelease --no-daemon
-  if ($LASTEXITCODE -ne 0) { throw "Gradle assembleRelease failed." }
+  & $gradleBin assembleErpRelease assemblePulseRelease --no-daemon
+  if ($LASTEXITCODE -ne 0) { throw "Gradle assembleErpRelease/assemblePulseRelease failed." }
 } finally {
   Pop-Location
 }
 
-$builtApk = Join-Path $PSScriptRoot "app\build\outputs\apk\release\app-release.apk"
-if (-not (Test-Path $builtApk)) { throw "Built APK not found at $builtApk" }
+$erpBuilt = Join-Path $PSScriptRoot "app\build\outputs\apk\erp\release\app-erp-release.apk"
+$pulseBuilt = Join-Path $PSScriptRoot "app\build\outputs\apk\pulse\release\app-pulse-release.apk"
+if (-not (Test-Path $erpBuilt)) { throw "Built ERP APK not found at $erpBuilt" }
+if (-not (Test-Path $pulseBuilt)) { throw "Built Pulse APK not found at $pulseBuilt" }
 
-$verName = "WaltonERP-v$Version.apk"
-$verPath = Join-Path $apkDir $verName
-$latestPath = Join-Path $apkDir "WaltonERP-latest.apk"
-Copy-Item $builtApk $verPath -Force
-Copy-Item $builtApk $latestPath -Force
+$erpVerName = "WaltonERP-v$Version.apk"
+$erpVerPath = Join-Path $apkDir $erpVerName
+$erpLatestPath = Join-Path $apkDir "WaltonERP-latest.apk"
+Copy-Item $erpBuilt $erpVerPath -Force
+Copy-Item $erpBuilt $erpLatestPath -Force
+
+$pulseVerName = "PulseAI-v$Version.apk"
+$pulseVerPath = Join-Path $apkDir $pulseVerName
+$pulseLatestPath = Join-Path $apkDir "PulseAI-latest.apk"
+Copy-Item $pulseBuilt $pulseVerPath -Force
+Copy-Item $pulseBuilt $pulseLatestPath -Force
 
 $meta = @{
   version = $Version
   versionCode = $VersionCode
-  fileName = $verName
+  fileName = $erpVerName
+  pulseFileName = $pulseVerName
   updatedAt = (Get-Date).ToUniversalTime().ToString("o")
   githubReleaseUrl = "https://github.com/seumwrathchild-dot/all-in-one-erp/releases/latest"
 }
 [System.IO.File]::WriteAllText((Join-Path $apkDir "version.json"), ($meta | ConvertTo-Json -Depth 3), [System.Text.UTF8Encoding]::new($false))
 
-Write-Host "APK READY: $verPath ($((Get-Item $verPath).Length) bytes)"
+Write-Host "ERP APK READY: $erpVerPath ($((Get-Item $erpVerPath).Length) bytes)"
+Write-Host "PULSE APK READY: $pulseVerPath ($((Get-Item $pulseVerPath).Length) bytes)"
 
 if ($PublishGitHub) {
   Write-Host "Publishing GitHub Release v$Version..."
-  gh release create "v$Version" $verPath --title "Walton All-in-One ERP v$Version" --notes "Android app release v$Version with in-app GitHub auto-update."
+  gh release create "v$Version" $erpVerPath $pulseVerPath --title "Walton All-in-One ERP & Pulse AI v$Version" --notes "Release v${Version}: Separate Walton ERP & Pulse AI Android APKs with push device-approval pairing, Cisco VPN interactive fix + auto-VPN, Mail/WhatsApp split views, and agentic Pulse AI with portal + Google Drive tools."
 }

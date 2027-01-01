@@ -66,12 +66,24 @@ public class UpdateChecker {
                 String apkUrl = "";
                 JSONArray assets = rel.optJSONArray("assets");
                 if (assets != null) {
+                    String prefix = BuildConfig.APK_PREFIX.toLowerCase();
                     for (int i = 0; i < assets.length(); i++) {
                         JSONObject a = assets.getJSONObject(i);
-                        String name = a.optString("name", "").toLowerCase();
-                        if (name.endsWith(".apk")) {
+                        String name = a.optString("name", "");
+                        String lower = name.toLowerCase();
+                        if (lower.endsWith(".apk") && lower.startsWith(prefix)) {
                             apkUrl = a.optString("browser_download_url", "");
                             break;
+                        }
+                    }
+                    if (apkUrl.isEmpty()) {
+                        for (int i = 0; i < assets.length(); i++) {
+                            JSONObject a = assets.getJSONObject(i);
+                            String lower = a.optString("name", "").toLowerCase();
+                            if (lower.endsWith(".apk")) {
+                                apkUrl = a.optString("browser_download_url", "");
+                                break;
+                            }
                         }
                     }
                 }
@@ -135,7 +147,7 @@ public class UpdateChecker {
             try {
                 File dir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if (dir != null && !dir.exists()) dir.mkdirs();
-                File outFile = new File(dir, "WaltonERP-v" + version + ".apk");
+                File outFile = new File(dir, BuildConfig.APK_PREFIX + "v" + version + ".apk");
 
                 conn = (HttpURLConnection) new URL(urlStr).openConnection();
                 conn.setInstanceFollowRedirects(true);

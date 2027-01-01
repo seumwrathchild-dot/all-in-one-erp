@@ -262,6 +262,7 @@ function computeFollowUpReport({ overdueHoursDefault = 24, strictQuotedReply = t
   ensurePhonebookLoaded();
   const people = readFollowUpPeople();
   const dismissed = readDismissedMap();
+  const beforeCutoff = Number(dismissed["__beforeCutoff"]) || 0;
   const aiCache = readAiCache();
   const waStore = getStoreSnapshot() || { chats: {}, groupNames: {}, contactNames: {}, lidToPhone: {}, phoneToLid: {} };
   const ol = readOutlookCache();
@@ -297,6 +298,9 @@ function computeFollowUpReport({ overdueHoursDefault = 24, strictQuotedReply = t
 
           const itemKey = `wp:${person.id}:${groupJid}:${m.id}`;
           if (dismissed[itemKey]) continue;
+          const mTsRaw = Number(m.ts) || 0;
+          const mTsSec = mTsRaw > 1e12 ? Math.floor(mTsRaw / 1000) : mTsRaw;
+          if (beforeCutoff && mTsSec > 0 && mTsSec < beforeCutoff) continue;
 
           let hasQuotedReply = false;
           let hasAnyLaterReply = false;
@@ -444,6 +448,8 @@ function computeFollowUpReport({ overdueHoursDefault = 24, strictQuotedReply = t
 
         const itemKey = `mail:${person.id}:${threadKey}`;
         if (dismissed[itemKey]) continue;
+        const tsSec = ts > 1e12 ? Math.floor(ts / 1000) : ts;
+        if (beforeCutoff && tsSec > 0 && tsSec < beforeCutoff) continue;
 
         const threadMsgs = allMails
           .filter((cm) => {
@@ -646,7 +652,7 @@ async function evaluateFollowUpWithAi({
       `- "pending": Still genuinely unanswered / awaiting response or action.\n\n` +
       `ITEMS:\n${blockText}\n\n` +
       `Return ONLY valid JSON with this exact shape:\n` +
-      `{"results":[{"index":0,"status":"done|in_progress|pending|fyi","confidence":90,"replyText":"exact short quote or concise summary of reply found, or empty string if none","replyBy":"sender name if known else empty string","replyTime":"time string of reply if known else empty string","reason":"one concise sentence explaining how you know the status"}]}\n` +
+      `{"results":[{"index":0,"status":"done|in_progress|pending|fyi","confidence":90,"replyText":"exact short quote or concise summary of reply found, or empty string if none","replyBy":"sender name if known else empty string","replyTime":"time string of reply if known else empty string","suggestedReply":"a polite ready-to-send follow-up reminder/reply in the thread's language (English/Bangla/Banglish), or empty string if status is done or fyi","reason":"one concise sentence explaining how you know the status"}]}\n` +
       `(confidence must be an integer percentage from 0 to 100, e.g. 85 or 95 — NOT 0.85 or 0.95).`;
 
     const schema = {
@@ -663,9 +669,10 @@ async function evaluateFollowUpWithAi({
               replyText: { type: "string" },
               replyBy: { type: "string" },
               replyTime: { type: "string" },
+              suggestedReply: { type: "string", description: "Concise polite ready-to-send follow-up reply in the thread language, or empty string if done/fyi" },
               reason: { type: "string" },
             },
-            required: ["index", "status", "confidence", "replyText", "replyBy", "replyTime", "reason"],
+            required: ["index", "status", "confidence", "replyText", "replyBy", "replyTime", "suggestedReply", "reason"],
           },
         },
       },
@@ -715,6 +722,7 @@ async function evaluateFollowUpWithAi({
         replyText: String(r.replyText || "").trim().slice(0, 400),
         replyBy: String(r.replyBy || "").trim().slice(0, 120),
         replyTime: String(r.replyTime || "").trim().slice(0, 60),
+        suggestedReply: String(r.suggestedReply || "").trim().slice(0, 420),
         reason: String(r.reason || "").trim().slice(0, 320),
         model: activeModel,
         fingerprint: item.contextFingerprint,
@@ -771,12 +779,47 @@ function dismissAiDoneItems({
   };
 }
 
+function dismissFollowUpBefore(cutoffSec, { overdueHoursDefault = 24, strictQuotedReply = true, includeCcMail = false } = {}) {
+  const cutoff = Number(cutoffSec) || 0;
+  if (!Number.isFinite(cutoff) || cutoff <= 0) {
+    throw new Error("Invalid cutoff timestamp.");
+  }
+  const report = computeFollowUpReport({ overdueHoursDefault, strictQuotedReply, includeCcMail });
+  const map = readDismissedMap();
+  const nowSec = Math.floor(Date.now() / 1000);
+  let closedWp = 0;
+  let closedMail = 0;
+  for (const item of report.items) {
+    const tsRaw = Number(item.ts) || 0;
+    const tsSec = tsRaw > 1e12 ? Math.floor(tsRaw / 1000) : tsRaw;
+    if (tsSec > 0 && tsSec < cutoff) {
+      if (!map[item.itemKey]) {
+        map[item.itemKey] = nowSec;
+        if (item.channel === "wp") closedWp++;
+        else closedMail++;
+      }
+    }
+  }
+  const prevCutoff = Number(map["__beforeCutoff"]) || 0;
+  if (cutoff > prevCutoff) map["__beforeCutoff"] = cutoff;
+  saveDismissedMap(map);
+  const totalClosed = closedWp + closedMail;
+  logWork("FOLLOWUP", "write", `Bulk closed ${totalClosed} follow-up item(s) before ${new Date(cutoff * 1000).toISOString().slice(0, 10)} (${closedWp} WP, ${closedMail} Mail)`);
+  return {
+    ...computeFollowUpReport({ overdueHoursDefault, strictQuotedReply, includeCcMail }),
+    closedCount: totalClosed,
+    closedWp,
+    closedMail,
+  };
+}
+
 module.exports = {
   readFollowUpPeople,
   addFollowUpPerson,
   updateFollowUpPerson,
   deleteFollowUpPerson,
   dismissFollowUpItem,
+  dismissFollowUpBefore,
   restoreFollowUpItem,
   computeFollowUpReport,
   evaluateFollowUpWithAi,

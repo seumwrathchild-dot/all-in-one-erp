@@ -1,12 +1,32 @@
 const crypto = require("node:crypto");
+const fs = require("node:fs");
+const path = require("node:path");
 const { getRemoteAuthStatus, getRemoteSessionSecret } = require("./credentials");
 
 const COOKIE_NAME = "ucp_session";
 const SESSION_TTL_SEC = 30 * 24 * 3600; // 30 days
 const PAIR_TTL_MS = 10 * 60 * 1000; // 10 min
+const DEVICE_REQ_TTL_MS = 10 * 60 * 1000; // 10 min
+const APPROVED_DEVICES_FILE = path.join(__dirname, "data", "approved_devices.json");
 
 const pairingTokens = new Map(); // token -> expiresAtMs
+const pendingDeviceRequests = new Map(); // requestId -> reqObj
 const failedAttempts = new Map(); // ip -> { count, resetAt }
+
+function readApprovedDevices() {
+  if (!fs.existsSync(APPROVED_DEVICES_FILE)) return [];
+  try {
+    const arr = JSON.parse(fs.readFileSync(APPROVED_DEVICES_FILE, "utf8"));
+    return Array.isArray(arr) ? arr : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveApprovedDevices(list) {
+  fs.mkdirSync(path.dirname(APPROVED_DEVICES_FILE), { recursive: true });
+  fs.writeFileSync(APPROVED_DEVICES_FILE, JSON.stringify(Array.isArray(list) ? list : [], null, 2), "utf8");
+}
 
 function getClientIp(req) {
   const cfIp = String(req.headers["cf-connecting-ip"] || "").trim();
@@ -39,9 +59,9 @@ function parseCookies(req) {
   return out;
 }
 
-function signSession(expSec) {
+function signSession(expSec, deviceId = "") {
   const secret = getRemoteSessionSecret();
-  const payload = String(expSec);
+  const payload = deviceId ? `${expSec}.${deviceId}` : String(expSec);
   const sig = crypto.createHmac("sha256", secret).update(payload).digest("hex");
   return `${payload}.${sig}`;
 }
@@ -49,16 +69,33 @@ function signSession(expSec) {
 function verifySessionToken(tok) {
   if (!tok || typeof tok !== "string") return false;
   const parts = tok.split(".");
-  if (parts.length !== 2) return false;
-  const [expStr, sigHex] = parts;
+  let payload = "";
+  let expStr = "";
+  let deviceId = "";
+  let sigHex = "";
+  if (parts.length === 2) {
+    [expStr, sigHex] = parts;
+    payload = expStr;
+  } else if (parts.length === 3) {
+    [expStr, deviceId, sigHex] = parts;
+    payload = `${expStr}.${deviceId}`;
+  } else {
+    return false;
+  }
   const expSec = Number(expStr);
   if (!Number.isFinite(expSec) || expSec < Math.floor(Date.now() / 1000)) return false;
   const secret = getRemoteSessionSecret();
-  const expected = crypto.createHmac("sha256", secret).update(expStr).digest();
+  const expected = crypto.createHmac("sha256", secret).update(payload).digest();
   let actual;
   try { actual = Buffer.from(sigHex, "hex"); } catch { return false; }
   if (actual.length !== expected.length) return false;
-  return crypto.timingSafeEqual(actual, expected);
+  if (!crypto.timingSafeEqual(actual, expected)) return false;
+  if (deviceId) {
+    const devices = readApprovedDevices();
+    const found = devices.find((d) => d.id === deviceId);
+    if (!found) return false;
+  }
+  return true;
 }
 
 function isAuthenticated(req) {
@@ -71,11 +108,142 @@ function isAuthenticated(req) {
   return false;
 }
 
-function buildSessionCookieHeader(req) {
+function buildSessionCookieHeader(req, deviceId = "") {
   const expSec = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
-  const val = signSession(expSec);
+  const val = signSession(expSec, deviceId);
   const isHttps = String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
   return `${COOKIE_NAME}=${encodeURIComponent(val)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SEC}${isHttps ? "; Secure" : ""}`;
+}
+
+function buildCookieHeaderForToken(req, token) {
+  const isHttps = String(req.headers["x-forwarded-proto"] || "").toLowerCase() === "https";
+  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${SESSION_TTL_SEC}${isHttps ? "; Secure" : ""}`;
+}
+
+function cleanupExpiredDeviceRequests() {
+  const now = Date.now();
+  for (const [k, r] of pendingDeviceRequests.entries()) {
+    if (r.expiresAtMs < now) pendingDeviceRequests.delete(k);
+  }
+}
+
+function generateSixDigitCode() {
+  const n = crypto.randomInt(100000, 999999);
+  const s = String(n);
+  return `${s.slice(0, 3)}-${s.slice(3)}`;
+}
+
+function createDeviceRequest({ deviceName = "Android Phone", appType = "erp", ip = "" } = {}) {
+  cleanupExpiredDeviceRequests();
+  const id = `devreq_${crypto.randomBytes(12).toString("base64url")}`;
+  const code = generateSixDigitCode();
+  const now = Date.now();
+  const entry = {
+    id,
+    code,
+    deviceName: String(deviceName || "Android Phone").trim().slice(0, 80),
+    appType: String(appType || "erp").toLowerCase() === "pulse" ? "pulse" : "erp",
+    ip: String(ip || "").slice(0, 64),
+    status: "pending",
+    createdAt: new Date(now).toISOString(),
+    expiresAtMs: now + DEVICE_REQ_TTL_MS,
+    expiresAt: new Date(now + DEVICE_REQ_TTL_MS).toISOString(),
+    deviceId: "",
+    sessionToken: "",
+  };
+  pendingDeviceRequests.set(id, entry);
+  return {
+    requestId: entry.id,
+    code: entry.code,
+    status: entry.status,
+    deviceName: entry.deviceName,
+    appType: entry.appType,
+    expiresAt: entry.expiresAt,
+  };
+}
+
+function getDeviceRequestStatus(id) {
+  cleanupExpiredDeviceRequests();
+  const r = pendingDeviceRequests.get(String(id || ""));
+  if (!r) return null;
+  return {
+    requestId: r.id,
+    code: r.code,
+    status: r.status,
+    appType: r.appType,
+    deviceName: r.deviceName,
+    token: r.status === "approved" ? r.sessionToken : "",
+    deviceId: r.status === "approved" ? r.deviceId : "",
+    expiresAt: r.expiresAt,
+  };
+}
+
+function listDeviceRequests() {
+  cleanupExpiredDeviceRequests();
+  const pending = [...pendingDeviceRequests.values()]
+    .filter((r) => r.status === "pending")
+    .sort((a, b) => b.expiresAtMs - a.expiresAtMs)
+    .map((r) => ({
+      id: r.id,
+      code: r.code,
+      deviceName: r.deviceName,
+      appType: r.appType,
+      ip: r.ip,
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+    }));
+  const approved = readApprovedDevices().map((d) => ({
+    id: d.id,
+    deviceName: d.deviceName,
+    appType: d.appType,
+    ip: d.ip,
+    approvedAt: d.approvedAt,
+    lastSeenAt: d.lastSeenAt,
+  }));
+  return { pending, approved };
+}
+
+function approveDeviceRequest(id) {
+  cleanupExpiredDeviceRequests();
+  const r = pendingDeviceRequests.get(String(id || ""));
+  if (!r) throw new Error("Access request not found or expired.");
+  if (r.status !== "pending") throw new Error(`Request is already ${r.status}.`);
+  const deviceId = `dev_${crypto.randomBytes(6).toString("hex")}`;
+  const expSec = Math.floor(Date.now() / 1000) + SESSION_TTL_SEC;
+  const sessionToken = signSession(expSec, deviceId);
+  const tokenHash = crypto.createHash("sha256").update(sessionToken).digest("hex").slice(0, 16);
+  const list = readApprovedDevices();
+  list.unshift({
+    id: deviceId,
+    deviceName: r.deviceName,
+    appType: r.appType,
+    ip: r.ip,
+    approvedAt: new Date().toISOString(),
+    lastSeenAt: new Date().toISOString(),
+    tokenHash,
+  });
+  saveApprovedDevices(list);
+  r.status = "approved";
+  r.deviceId = deviceId;
+  r.sessionToken = sessionToken;
+  return { ok: true, id: r.id, deviceId, deviceName: r.deviceName, appType: r.appType };
+}
+
+function denyDeviceRequest(id) {
+  cleanupExpiredDeviceRequests();
+  const r = pendingDeviceRequests.get(String(id || ""));
+  if (!r) throw new Error("Access request not found or expired.");
+  r.status = "denied";
+  r.sessionToken = "";
+  return { ok: true, id: r.id };
+}
+
+function revokeApprovedDevice(deviceId) {
+  const list = readApprovedDevices();
+  const found = list.find((d) => d.id === deviceId);
+  if (!found) throw new Error("Device not found.");
+  saveApprovedDevices(list.filter((d) => d.id !== deviceId));
+  return { ok: true, deviceId, deviceName: found.deviceName };
 }
 
 function buildClearCookieHeader() {
@@ -208,13 +376,20 @@ function renderUnconfiguredRemotePage() {
  */
 function enforceRemoteAuth(req, res, url) {
   const p = url.pathname;
-  if (p === "/api/auth/login" || p === "/api/auth/logout" || p === "/api/auth/status" || p === "/api/auth/pair") {
+  if (
+    p === "/api/auth/login" ||
+    p === "/api/auth/logout" ||
+    p === "/api/auth/status" ||
+    p === "/api/auth/pair" ||
+    p === "/api/auth/device-request" ||
+    p === "/api/auth/device-request/status"
+  ) {
     return true;
   }
 
   const local = isLocalRequest(req);
   // Allow APK download when local OR with valid pairing token OR authenticated session
-  if (p === "/api/remote/apk") {
+  if (p === "/api/remote/apk" || p === "/api/remote/pulse-apk") {
     const pairTok = url.searchParams.get("token");
     if (local || isAuthenticated(req) || peekPairingToken(pairTok)) return true;
   }
@@ -250,9 +425,16 @@ module.exports = {
   isAuthenticated,
   getClientIp,
   buildSessionCookieHeader,
+  buildCookieHeaderForToken,
   buildClearCookieHeader,
   createPairingToken,
   redeemPairingToken,
+  createDeviceRequest,
+  getDeviceRequestStatus,
+  listDeviceRequests,
+  approveDeviceRequest,
+  denyDeviceRequest,
+  revokeApprovedDevice,
   checkRateLimit,
   recordFailedAttempt,
   clearFailedAttempts,

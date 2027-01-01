@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Walton ERP — Live Android APK Preview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; background: #e8e5df; color: #1c1917; }
+    .scroll-soft::-webkit-scrollbar { width: 5px; height: 5px; }
+    .scroll-soft::-webkit-scrollbar-track { background: transparent; }
+    .scroll-soft::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    .phone-bezel {
+      background: #18181b;
+      border-radius: 34px;
+      padding: 10px;
+      box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.35), 0 4px 16px -4px rgba(15, 23, 42, 0.16), inset 0 0 0 1px rgba(255,255,255,0.08);
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+    .phone-screen {
+      border-radius: 25px;
+      overflow: hidden;
+      background: #f8f6f2;
+      display: flex;
+      flex-direction: column;
+      position: relative;
+    }
+    .phone-notch {
+      position: absolute;
+      top: 5px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 68px;
+      height: 16px;
+      border-radius: 999px;
+      background: #09090b;
+      z-index: 30;
+      pointer-events: none;
+    }
+    .phone-notch.landscape {
+      top: 50%;
+      left: 5px;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 68px;
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden antialiased">
+
+  <!-- Top Studio Bar -->
+  <header class="shrink-0 min-h-[52px] bg-[#fdfcfa] border-b border-stone-200 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 z-40">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <a href="/" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-[11px] font-semibold shrink-0" title="Back to Desktop Portal">← Desktop</a>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <span class="text-xs sm:text-sm font-bold text-stone-900 truncate">Live Android APK Preview</span>
+          <span id="apkVerBadge" class="px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 text-[10px] font-bold">v1.0.0</span>
+        </div>
+        <div id="studioSubtitle" class="hidden sm:block text-[10px] text-stone-500">Exact APK WebView + Android chrome · click errors or pick elements without phone screenshots</div>
+      </div>
+    </div>
+
+    <!-- Device Presets & Zoom -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="inline-flex items-center bg-stone-100 p-0.5 rounded-lg border border-stone-200 text-[10.5px] font-semibold">
+        <button type="button" data-preset="360x800" class="preset-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900">360×800</button>
+        <button type="button" data-preset="390x844" class="preset-btn px-2 py-1 rounded-md bg-white text-emerald-800 shadow-sm">390×844</button>
+        <button type="button" data-preset="412x915" class="preset-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900">412×915</button>
+      </div>
+      <button id="btnRotate" type="button" class="px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-[10.5px] font-semibold" title="Rotate Portrait / Landscape">↻ Rotate</button>
+      <select id="zoomSelect" class="h-7 px-1.5 rounded-lg border border-stone-200 bg-white text-[10.5px] font-semibold text-stone-700" title="Preview zoom">
+        <option value="auto" selected>Fit</option>
+        <option value="0.8">80%</option>
+        <option value="0.9">90%</option>
+        <option value="1">100%</option>
+      </select>
+    </div>
+
+    <!-- Mode & Inspector Controls -->
+    <div class="flex flex-wrap items-center gap-1.5">
+      <div class="inline-flex items-center bg-stone-100 p-0.5 rounded-lg border border-stone-200 text-[10.5px] font-semibold">
+        <button id="btnModeLive" type="button" class="px-2 py-1 rounded-md bg-white text-emerald-800 shadow-sm">Live App</button>
+        <button id="btnModeSetup" type="button" class="px-2 py-1 rounded-md text-stone-600 hover:text-stone-900">Setup Screen</button>
+      </div>
+      <button id="btnPick" type="button" class="px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10.5px] font-semibold" title="Hover & click any element inside the phone to capture a bug selector">🎯 Pick Element</button>
+      <button id="btnAudit" type="button" class="px-2 py-1 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[10.5px] font-semibold" title="Scan for horizontal overflow & clipped elements">🔍 Audit Layout</button>
+      <button id="btnCopyBug" type="button" class="px-2 py-1 rounded-lg border border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-semibold">📋 Copy Bug Report</button>
+      <button id="btnToggleInspector" type="button" class="lg:hidden px-2 py-1 rounded-lg border border-stone-200 bg-white text-stone-700 text-[10.5px] font-semibold">Inspector</button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- Center Phone Stage -->
+    <main id="stage" class="flex-1 overflow-auto scroll-soft flex items-start justify-center p-4">
+      <div id="phoneScaler" class="origin-top">
+        <div id="phoneBezel" class="phone-bezel">
+          <div id="phoneScreen" class="phone-screen">
+            <div id="phoneNotch" class="phone-notch"></div>
+
+            <!-- Android Status Bar -->
+            <div id="androidStatusBar" class="shrink-0 h-[24px] bg-[#1b4d3e] text-white/95 px-3.5 flex items-center justify-between text-[10px] font-semibold select-none">
+              <span id="statusClock">12:00</span>
+              <span class="flex items-center gap-1.5 text-[9.5px] tracking-tight">
+                <span>5G</span>
+                <span>▲</span>
+                <span>100%</span>
+              </span>
+            </div>
+
+            <!-- Exact MainActivity.java Native Top Bar (44px, #236250) -->
+            <div id="apkTopBar" class="shrink-0 h-[44px] bg-[#236250] text-white px-3 flex items-center justify-between select-none">
+              <div class="text-[14px] font-bold truncate pr-2">Walton All-in-One ERP</div>
+              <div class="flex items-center shrink-0">
+                <button id="apkBtnUpdate" type="button" class="h-8 px-2 text-[12px] font-bold text-[#dcece5] hover:text-white active:opacity-70">Update</button>
+                <button id="apkBtnServer" type="button" class="h-8 px-2 text-[12px] font-bold text-white hover:opacity-90 active:opacity-70">Server</button>
+                <button id="apkBtnReload" type="button" class="h-8 px-2 text-[18px] leading-none text-white hover:opacity-90 active:opacity-70" title="Reload WebView">↻</button>
+              </div>
+            </div>
+
+            <!-- Loading Progress Bar -->
+            <div id="apkProgressWrap" class="hidden shrink-0 h-[3px] bg-emerald-100 overflow-hidden">
+              <div id="apkProgressBar" class="h-full w-1/3 bg-[#2d7a64] transition-all duration-200"></div>
+            </div>
+
+            <!-- WebView Viewport Container -->
+            <div id="webViewWrap" class="relative flex-1 min-h-0 bg-[#f8f6f2]">
+              <iframe
+                id="apkWebView"
+                src="/?apkPreview=1"
+                class="w-full h-full border-0 bg-[#f8f6f2] block"
+                title="Walton ERP Android WebView"
+              ></iframe>
+
+              <!-- SetupActivity.java Overlay (matches activity_setup.xml) -->
+              <div id="setupOverlay" class="hidden absolute inset-0 bg-[#f8f6f2] overflow-y-auto scroll-soft p-6 flex items-center justify-center z-20">
+                <div class="w-full bg-white rounded-md shadow-md border border-stone-200/80 p-5 space-y-3">
+                  <div>
+                    <div class="text-[20px] font-bold text-[#1c1917] leading-tight">Walton All-in-One ERP</div>
+                    <div id="setupVersionLabel" class="text-[13px] text-[#78716c] mt-0.5">v1.0.0 · Connect to your portal PC</div>
+                  </div>
+                  <button id="setupScanQrBtn" type="button" class="w-full h-12 rounded bg-[#2d7a64] hover:bg-[#236250] text-white text-[13px] font-bold mt-2">
+                    Scan Pair QR from PC
+                  </button>
+                  <div class="pt-2">
+                    <label for="setupUrlInput" class="block text-[12px] font-bold text-[#57534e] mb-1.5">Or enter Portal URL manually</label>
+                    <input
+                      id="setupUrlInput"
+                      type="url"
+                      placeholder="https://xxxx.trycloudflare.com or http://192.168.x.x:3480"
+                      class="w-full h-11 px-3 rounded border border-stone-300 text-[12.5px] text-stone-800 focus:outline-none focus:border-[#2d7a64]"
+                    />
+                  </div>
+                  <button id="setupConnectBtn" type="button" class="w-full h-11 rounded bg-[#1e293b] hover:bg-slate-800 text-white text-[13px] font-bold">
+                    Connect to Portal
+                  </button>
+                  <button id="setupCheckUpdateBtn" type="button" class="w-full h-10 rounded bg-[#f1f5f9] hover:bg-slate-200 text-[#334155] text-[12px] font-semibold">
+                    Check GitHub Update
+                  </button>
+                  <div id="setupHintMsg" class="hidden p-2.5 rounded bg-emerald-50 border border-emerald-200 text-[11px] text-emerald-900"></div>
+                </div>
+              </div>
+
+              <!-- UpdateChecker.java Modal Overlay -->
+              <div id="updateModal" class="hidden absolute inset-0 bg-black/50 flex items-center justify-center p-4 z-30">
+                <div class="w-full bg-white rounded-xl shadow-xl border border-stone-200 p-4 space-y-2.5">
+                  <div id="updateModalTitle" class="text-sm font-bold text-stone-900">Checking GitHub Releases…</div>
+                  <div id="updateModalBody" class="text-xs text-stone-600 whitespace-pre-wrap max-h-52 overflow-auto scroll-soft"></div>
+                  <div class="flex items-center justify-end gap-2 pt-1">
+                    <a id="updateDownloadLink" href="#" target="_blank" class="hidden px-3 py-1.5 rounded-lg bg-[#2d7a64] text-white text-xs font-semibold">Download APK</a>
+                    <button id="updateCloseBtn" type="button" class="px-3 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold">Close</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Picker Mode Banner -->
+              <div id="pickBanner" class="hidden absolute top-2 left-2 right-2 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-[10.5px] font-semibold shadow-lg z-25 pointer-events-none flex items-center justify-between">
+                <span>🎯 Pick Mode ON — tap any element inside phone</span>
+              </div>
+            </div>
+
+            <!-- Android Bottom Nav Bar -->
+            <div id="androidNavBar" class="shrink-0 h-[36px] bg-white border-t border-stone-200 flex items-center justify-around select-none">
+              <button id="navBackBtn" type="button" class="px-5 py-1 text-stone-600 hover:text-stone-900 text-sm" title="Android Back">◀</button>
+              <button id="navHomeBtn" type="button" class="px-5 py-1 text-stone-600 hover:text-stone-900 text-base leading-none" title="Jump to Home">●</button>
+              <button id="navReloadBtn" type="button" class="px-5 py-1 text-stone-600 hover:text-stone-900 text-sm" title="Reload App">■</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Right Live Mobile Inspector Sidebar -->
+    <aside id="inspector" class="hidden lg:flex w-80 shrink-0 flex-col bg-[#fdfcfa] border-l border-stone-200 overflow-hidden">
+      <div class="p-3 border-b border-stone-200 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-bold text-stone-900">Mobile Bug Inspector</div>
+          <div id="activeViewportInfo" class="text-[10px] text-stone-500 font-mono">390×844 · Tab: —</div>
+        </div>
+        <button id="btnCloseInspector" type="button" class="lg:hidden px-2 py-0.5 rounded border border-stone-200 text-[10px] font-semibold">✕</button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto scroll-soft p-3 space-y-4">
+
+        <!-- 1. Quick Module Jump -->
+        <section class="space-y-1.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Quick Module Jump</div>
+          <div id="moduleJumpGrid" class="flex flex-wrap gap-1"></div>
+        </section>
+
+        <!-- 2. Layout & Overflow Audit -->
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Layout &amp; Overflow Audit</span>
+            <button id="btnAuditSide" type="button" class="text-[10px] font-semibold text-amber-800 hover:underline">Run</button>
+          </div>
+          <div id="auditSummary" class="p-2 rounded-lg border border-stone-200 bg-white text-[11px] text-stone-600">
+            Click <strong>Audit Layout</strong> to detect horizontal overflow &amp; clipped elements.
+          </div>
+          <div id="auditList" class="space-y-1 max-h-44 overflow-y-auto scroll-soft"></div>
+        </section>
+
+        <!-- 3. Picked Element & Bug Note -->
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Picked Element &amp; Bug Note</span>
+            <button id="btnClearPicked" type="button" class="text-[10px] font-semibold text-stone-500 hover:text-stone-800">Clear</button>
+          </div>
+          <div id="pickedInfo" class="p-2 rounded-lg border border-stone-200 bg-white text-[10.5px] text-stone-500">
+            Toggle <strong>🎯 Pick Element</strong> and tap anything inside the phone screen to capture its selector &amp; dimensions.
+          </div>
+          <textarea
+            id="bugNoteInput"
+            rows="3"
+            placeholder="Describe the bug you see (e.g. button cut off, table text overlapping)..."
+            class="w-full p-2 rounded-lg border border-stone-200 bg-white text-[11px] text-stone-800 focus:outline-none focus:border-emerald-600"
+          ></textarea>
+          <button id="btnCopyBugSide" type="button" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold">📋 Copy Bug Report for Chat</button>
+        </section>
+
+        <!-- 4. Live Console & Network Errors -->
+        <section class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[10px] font-bold uppercase tracking-wider text-stone-500">Console / Network Errors (<span id="errCount">0</span>)</span>
+            <button id="btnClearErrors" type="button" class="text-[10px] font-semibold text-stone-500 hover:text-stone-800">Clear</button>
+          </div>
+          <div id="errorList" class="space-y-1 max-h-40 overflow-y-auto scroll-soft">
+            <div class="p-2 rounded-lg border border-stone-200 bg-white text-[10.5px] text-stone-400">No errors captured.</div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 px-3.5 py-2 rounded-xl bg-stone-900 text-white text-xs font-semibold shadow-lg z-50"></div>
+
+  <script>
+    const GITHUB_REPO = "seumwrathchild-dot/all-in-one-erp";
+    const STATUS_H = 24;
+    const TOPBAR_H = 44;
+    const NAVBAR_H = 36;
+
+    const MODULES = [
+      { id: "home", label: "Home" },
+      { id: "pulse", label: "Pulse AI" },
+      { id: "top-tier", label: "Top Tier" },
+      { id: "others", label: "WhatsApp" },
+      { id: "mail", label: "Mail" },
+      { id: "follow-up", label: "Follow-Up" },
+      { id: "global-approval", label: "Global Approval" },
+      { id: "hrms", label: "HRMS" },
+      { id: "discount", label: "Discount" },
+      { id: "oracle", label: "Oracle" },
+      { id: "move-order", label: "Move Order" },
+      { id: "task-flow", label: "Task Flow" },
+      { id: "product-quality", label: "Product Quality" },
+      { id: "work-log", label: "Work Log" },
+      { id: "__settings__", label: "Settings" },
+    ];
+
+    const state = {
+      presetW: 390,
+      presetH: 844,
+      landscape: false,
+      zoomMode: "auto",
+      setupOpen: false,
+      pickMode: false,
+      activeTab: "home",
+      installedVersion: "1.0.0",
+      portalLanUrl: location.origin,
+      errors: [],
+      auditIssues: [],
+      docOverflowPx: 0,
+      picked: null,
+      hoverEl: null,
+      prevOutline: "",
+    };
+
+    const iframe = document.getElementById("apkWebView");
+
+    function esc(s) {
+      return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add("hidden"), 2200);
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("statusClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    }
+    updateClock();
+    setInterval(updateClock, 30000);
+
+    function currentDims() {
+      const w = state.landscape ? state.presetH : state.presetW;
+      const h = state.landscape ? state.presetW : state.presetH;
+      return { w, h };
+    }
+
+    function applyPhoneSize() {
+      const { w, h } = currentDims();
+      const screen = document.getElementById("phoneScreen");
+      const bezel = document.getElementById("phoneBezel");
+      const notch = document.getElementById("phoneNotch");
+      const scaler = document.getElementById("phoneScaler");
+      const stage = document.getElementById("stage");
+
+      screen.style.width = `${w}px`;
+      screen.style.height = `${h}px`;
+      bezel.style.width = `${w + 20}px`;
+      bezel.style.height = `${h + 20}px`;
+      notch.classList.toggle("landscape", state.landscape);
+
+      let scale = 1;
+      if (state.zoomMode === "auto") {
+        const availH = Math.max(360, stage.clientHeight - 32);
+        const availW = Math.max(320, stage.clientWidth - 32);
+        scale = Math.min(1, availH / (h + 20), availW / (w + 20));
+        scale = Math.max(0.55, Number(scale.toFixed(3)));
+      } else {
+        scale = Number(state.zoomMode) || 1;
+      }
+
+      scaler.style.transform = `scale(${scale})`;
+      // Reserve scaled layout box so scrollbars don't leave giant empty gaps
+      scaler.style.width = `${(w + 20) * scale}px`;
+      scaler.style.height = `${(h + 20) * scale}px`;
+      scaler.style.transformOrigin = "top left";
+
+      updateViewportInfo();
+    }
+
+    function updateViewportInfo() {
+      const { w, h } = currentDims();
+      const innerH = h - STATUS_H - TOPBAR_H - NAVBAR_H;
+      document.getElementById("activeViewportInfo").textContent = `${w}×${innerH} WebView · Tab: ${state.activeTab}`;
+    }
+
+    function setSetupMode(open) {
+      state.setupOpen = Boolean(open);
+      document.getElementById("setupOverlay").classList.toggle("hidden", !state.setupOpen);
+      document.getElementById("btnModeLive").className = `px-2 py-1 rounded-md ${!state.setupOpen ? "bg-white text-emerald-800 shadow-sm" : "text-stone-600 hover:text-stone-900"}`;
+      document.getElementById("btnModeSetup").className = `px-2 py-1 rounded-md ${state.setupOpen ? "bg-white text-emerald-800 shadow-sm" : "text-stone-600 hover:text-stone-900"}`;
+    }
+
+    function getSelector(el, doc) {
+      if (!el || el.nodeType !== 1) return "";
+      if (el.id) return `#${el.id}`;
+      const parts = [];
+      let cur = el;
+      let depth = 0;
+      while (cur && cur.nodeType === 1 && cur !== doc.body && depth < 4) {
+        let part = cur.tagName.toLowerCase();
+        if (cur.id) {
+          parts.unshift(`#${cur.id}`);
+          break;
+        }
+        const parent = cur.parentElement;
+        if (parent) {
+          const same = [...parent.children].filter((c) => c.tagName === cur.tagName);
+          if (same.length > 1) {
+            part += `:nth-of-type(${same.indexOf(cur) + 1})`;
+          }
+        }
+        parts.unshift(part);
+        cur = parent;
+        depth++;
+      }
+      return parts.join(" > ");
+    }
+
+    function addError(kind, msg) {
+      const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.errors.unshift({ kind, msg: String(msg || "").slice(0, 260), time });
+      if (state.errors.length > 40) state.errors.pop();
+      renderErrors();
+    }
+
+    function renderErrors() {
+      document.getElementById("errCount").textContent = state.errors.length;
+      const box = document.getElementById("errorList");
+      if (!state.errors.length) {
+        box.innerHTML = `<div class="p-2 rounded-lg border border-stone-200 bg-white text-[10.5px] text-stone-400">No errors captured.</div>`;
+        return;
+      }
+      box.innerHTML = state.errors.map((e) => `
+        <div class="p-2 rounded-lg border border-rose-200 bg-rose-50 text-[10px] space-y-0.5">
+          <div class="flex items-center justify-between text-rose-800 font-bold">
+            <span>${esc(e.kind)}</span>
+            <span class="font-mono font-normal opacity-75">${esc(e.time)}</span>
+          </div>
+          <div class="text-rose-900 break-words font-mono leading-snug">${esc(e.msg)}</div>
+        </div>
+      `).join("");
+    }
+
+    function hookIframe() {
+      try {
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        if (!win || !doc) return;
+
+        // Avoid double-hooking the same window instance
+        if (!win.__apkPreviewHooked) {
+          win.__apkPreviewHooked = true;
+          win.addEventListener("error", (ev) => {
+            addError("JS ERROR", `${ev.message || "error"} (${ev.filename ? ev.filename.split("/").pop() : ""}:${ev.lineno || 0})`);
+          });
+          win.addEventListener("unhandledrejection", (ev) => {
+            addError("PROMISE", ev.reason?.message || String(ev.reason || "unhandled rejection"));
+          });
+          const origConsoleErr = win.console.error.bind(win.console);
+          win.console.error = (...args) => {
+            addError("CONSOLE", args.map((a) => (typeof a === "object" ? (a?.message || JSON.stringify(a)) : String(a))).join(" "));
+            origConsoleErr(...args);
+          };
+          const origFetch = win.fetch.bind(win);
+          win.fetch = async (...args) => {
+            const url = typeof args[0] === "string" ? args[0] : (args[0]?.url || "");
+            try {
+              const res = await origFetch(...args);
+              if (!res.ok) addError(`HTTP ${res.status}`, url.replace(location.origin, ""));
+              return res;
+            } catch (err) {
+              addError("FETCH FAIL", `${url.replace(location.origin, "")} — ${err?.message || err}`);
+              throw err;
+            }
+          };
+
+          // Picker event listeners inside iframe
+          doc.addEventListener("mouseover", (ev) => {
+            if (!state.pickMode) return;
+            const target = ev.target;
+            if (!target || target === doc.body || target === doc.documentElement) return;
+            if (state.hoverEl && state.hoverEl !== target) {
+              state.hoverEl.style.outline = state.prevOutline;
+            }
+            state.hoverEl = target;
+            state.prevOutline = target.style.outline || "";
+            target.style.outline = "2px dashed #4f46e5";
+          }, true);
+
+          doc.addEventListener("mouseout", (ev) => {
+            if (!state.pickMode) return;
+            if (state.hoverEl === ev.target) {
+              ev.target.style.outline = state.prevOutline;
+              state.hoverEl = null;
+            }
+          }, true);
+
+          doc.addEventListener("click", (ev) => {
+            if (!state.pickMode) return;
+            ev.preventDefault();
+            ev.stopPropagation();
+            const target = ev.target;
+            if (state.hoverEl) {
+              state.hoverEl.style.outline = state.prevOutline;
+              state.hoverEl = null;
+            }
+            const rect = target.getBoundingClientRect();
+            const { w, h } = currentDims();
+            const sel = getSelector(target, doc);
+            state.picked = {
+              selector: sel,
+              tag: target.tagName.toLowerCase(),
+              text: String(target.innerText || target.textContent || "").replace(/\s+/g, " ").trim().slice(0, 140),
+              rect: { x: Math.round(rect.left), y: Math.round(rect.top), w: Math.round(rect.width), h: Math.round(rect.height), right: Math.round(rect.right) },
+              viewport: `${w}x${h - STATUS_H - TOPBAR_H - NAVBAR_H}`,
+              activeTab: detectActiveTab(doc),
+            };
+            renderPicked();
+            setPickMode(false);
+            // Flash briefly
+            const orig = target.style.outline;
+            target.style.outline = "2px solid #10b981";
+            setTimeout(() => { target.style.outline = orig; }, 900);
+            showToast(`Captured <${state.picked.tag}> ${state.picked.selector.slice(0, 32)}`);
+          }, true);
+        }
+
+        // Detect active tab inside iframe
+        state.activeTab = detectActiveTab(doc);
+        updateViewportInfo();
+      } catch (err) {
+        addError("PREVIEW", err?.message || String(err));
+      }
+    }
+
+    function detectActiveTab(doc) {
+      if (!doc) return state.activeTab;
+      const visible = [...doc.querySelectorAll("section[id^='panel-']")].find((s) => !s.classList.contains("hidden"));
+      return visible ? visible.id.replace("panel-", "") : "home";
+    }
+
+    function setPickMode(on) {
+      state.pickMode = Boolean(on);
+      document.getElementById("pickBanner").classList.toggle("hidden", !state.pickMode);
+      const btn = document.getElementById("btnPick");
+      btn.className = state.pickMode
+        ? "px-2 py-1 rounded-lg border border-indigo-600 bg-indigo-600 text-white text-[10.5px] font-semibold"
+        : "px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[10.5px] font-semibold";
+      if (!state.pickMode && state.hoverEl) {
+        try { state.hoverEl.style.outline = state.prevOutline; } catch {}
+        state.hoverEl = null;
+      }
+    }
+
+    function renderPicked() {
+      const box = document.getElementById("pickedInfo");
+      if (!state.picked) {
+        box.innerHTML = `Toggle <strong>🎯 Pick Element</strong> and tap anything inside the phone screen to capture its selector &amp; dimensions.`;
+        return;
+      }
+      const p = state.picked;
+      box.innerHTML = `
+        <div class="space-y-1 text-[10.5px]">
+          <div class="flex items-center justify-between gap-1">
+            <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-bold font-mono">&lt;${esc(p.tag)}&gt;</span>
+            <span class="text-stone-400 font-mono">${p.rect.w}×${p.rect.h}px @ (${p.rect.x},${p.rect.y})</span>
+          </div>
+          <div class="font-mono text-[10px] text-stone-800 break-all bg-stone-50 p-1 rounded border border-stone-200">${esc(p.selector)}</div>
+          ${p.text ? `<div class="text-stone-600 line-clamp-2">"${esc(p.text)}"</div>` : ""}
+          <div class="text-[9.5px] text-stone-400">Tab: <strong>${esc(p.activeTab)}</strong> · Viewport: ${esc(p.viewport)}</div>
+        </div>
+      `;
+    }
+
+    function runLayoutAudit() {
+      try {
+        const win = iframe.contentWindow;
+        const doc = iframe.contentDocument;
+        if (!win || !doc) return;
+        const vw = doc.documentElement.clientWidth || win.innerWidth;
+        const sw = doc.documentElement.scrollWidth || vw;
+        state.docOverflowPx = Math.max(0, Math.round(sw - vw));
+        state.activeTab = detectActiveTab(doc);
+        updateViewportInfo();
+
+        const issues = [];
+        const seenSelectors = new Set();
+        const els = doc.querySelectorAll("body *");
+        for (const el of els) {
+          if (issues.length >= 25) break;
+          const tag = el.tagName.toLowerCase();
+          if (tag === "script" || tag === "style" || tag === "svg" || tag === "path" || tag === "circle" || tag === "polyline" || tag === "line") continue;
+          const cs = win.getComputedStyle(el);
+          if (cs.display === "none" || cs.visibility === "hidden" || Number(cs.opacity) === 0) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width <= 0 || rect.height <= 0) continue;
+          if (rect.right > vw + 2) {
+            // Skip elements safely inside a horizontal scroll container unless they are wide containers
+            let p = el.parentElement;
+            let inScrollX = false;
+            while (p && p !== doc.body) {
+              const pcs = win.getComputedStyle(p);
+              if (pcs.overflowX === "auto" || pcs.overflowX === "scroll") { inScrollX = true; break; }
+              p = p.parentElement;
+            }
+            if (inScrollX) continue;
+            const sel = getSelector(el, doc);
+            if (seenSelectors.has(sel)) continue;
+            seenSelectors.add(sel);
+            issues.push({
+              selector: sel,
+              tag,
+              overflowPx: Math.round(rect.right - vw),
+              width: Math.round(rect.width),
+              text: String(el.innerText || el.textContent || "").replace(/\s+/g, " ").trim().slice(0, 60),
+            });
+          }
+        }
+        issues.sort((a, b) => b.overflowPx - a.overflowPx);
+        state.auditIssues = issues;
+
+        const sumEl = document.getElementById("auditSummary");
+        if (state.docOverflowPx === 0 && !issues.length) {
+          sumEl.className = "p-2 rounded-lg border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-800 font-semibold";
+          sumEl.textContent = `✓ Clean! No horizontal overflow on "${state.activeTab}" (${vw}px wide).`;
+        } else {
+          sumEl.className = "p-2 rounded-lg border border-rose-200 bg-rose-50 text-[11px] text-rose-800 font-semibold";
+          sumEl.textContent = `⚠ Doc overflow: +${state.docOverflowPx}px · ${issues.length} overflowing element(s) on "${state.activeTab}".`;
+        }
+
+        const listEl = document.getElementById("auditList");
+        listEl.innerHTML = issues.map((it, idx) => `
+          <button type="button" data-audit-idx="${idx}" class="w-full text-left p-2 rounded-lg border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-[10px] space-y-0.5 transition-colors">
+            <div class="flex items-center justify-between gap-1 font-bold text-amber-900">
+              <span class="truncate font-mono">${esc(it.selector)}</span>
+              <span class="shrink-0 px-1 rounded bg-rose-600 text-white">+${it.overflowPx}px</span>
+            </div>
+            ${it.text ? `<div class="text-stone-600 truncate">"${esc(it.text)}"</div>` : ""}
+          </button>
+        `).join("");
+      } catch (err) {
+        addError("AUDIT", err?.message || String(err));
+      }
+    }
+
+    function flashAuditIssue(idx) {
+      const it = state.auditIssues[idx];
+      if (!it) return;
+      try {
+        const doc = iframe.contentDocument;
+        const el = doc.querySelector(it.selector);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" });
+        const prev = el.style.outline;
+        el.style.outline = "3px solid #dc2626";
+        setTimeout(() => { el.style.outline = prev; }, 1400);
+        showToast(`Highlighted +${it.overflowPx}px overflow`);
+      } catch {}
+    }
+
+    function jumpToModule(tabId) {
+      setSetupMode(false);
+      try {
+        const doc = iframe.contentDocument;
+        const win = iframe.contentWindow;
+        if (!doc || !win) return;
+        if (tabId === "__settings__") {
+          const sbtn = doc.getElementById("btnSettings");
+          if (sbtn) sbtn.click();
+          setTimeout(runLayoutAudit, 350);
+          return;
+        }
+        const btn = doc.querySelector(`[data-tab="${tabId}"]`);
+        if (btn) btn.click();
+        else if (typeof win.switchTab === "function") win.switchTab(tabId);
+        state.activeTab = tabId;
+        updateViewportInfo();
+        setTimeout(runLayoutAudit, 420);
+      } catch (err) {
+        addError("JUMP", err?.message || String(err));
+      }
+    }
+
+    async function checkGitHubUpdates() {
+      const modal = document.getElementById("updateModal");
+      const title = document.getElementById("updateModalTitle");
+      const body = document.getElementById("updateModalBody");
+      const dl = document.getElementById("updateDownloadLink");
+      modal.classList.remove("hidden");
+      dl.classList.add("hidden");
+      title.textContent = "Checking GitHub Releases…";
+      body.textContent = `Querying github.com/${GITHUB_REPO}/releases/latest`;
+      try {
+        const res = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/latest`, {
+          headers: { Accept: "application/vnd.github+json" },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const rel = await res.json();
+        const remoteVer = String(rel.tag_name || "").replace(/^[vV]/, "");
+        const apkAsset = (rel.assets || []).find((a) => String(a.name || "").toLowerCase().endsWith(".apk"));
+        const isUpToDate = remoteVer === state.installedVersion;
+        title.textContent = isUpToDate ? `Up to date (v${state.installedVersion})` : `Update Available: v${remoteVer}`;
+        body.textContent = `Installed APK: v${state.installedVersion}\nLatest GitHub Release: v${remoteVer}\n\n${rel.body || "No release notes."}`;
+        if (apkAsset?.browser_download_url) {
+          dl.href = apkAsset.browser_download_url;
+          dl.textContent = `Download ${apkAsset.name}`;
+          dl.classList.remove("hidden");
+        }
+      } catch (err) {
+        title.textContent = "Update Check Failed";
+        body.textContent = err?.message || String(err);
+      }
+    }
+
+    function copyBugReport() {
+      const { w, h } = currentDims();
+      const note = document.getElementById("bugNoteInput").value.trim() || "(describe what looks wrong)";
+      const lines = [
+        `### Mobile APK Bug Report`,
+        `- **Viewport:** ${w}×${h} (WebView ${w}×${h - STATUS_H - TOPBAR_H - NAVBAR_H}) · ${state.landscape ? "Landscape" : "Portrait"}`,
+        `- **Active Tab:** \`${state.activeTab}\``,
+        `- **APK Version:** v${state.installedVersion}`,
+        `- **Note:** ${note}`,
+      ];
+      if (state.picked) {
+        lines.push(
+          `- **Picked Element:** \`<${state.picked.tag}>\` \`${state.picked.selector}\` (${state.picked.rect.w}×${state.picked.rect.h}px @ x=${state.picked.rect.x}, y=${state.picked.rect.y})`,
+          state.picked.text ? `- **Element Text:** "${state.picked.text}"` : ""
+        );
+      }
+      if (state.docOverflowPx > 0 || state.auditIssues.length) {
+        lines.push(`- **Doc Overflow:** +${state.docOverflowPx}px`);
+        state.auditIssues.slice(0, 6).forEach((it) => {
+          lines.push(`  - \`${it.selector}\` (+${it.overflowPx}px)`);
+        });
+      }
+      if (state.errors.length) {
+        lines.push(`- **Recent Errors (${state.errors.length}):**`);
+        state.errors.slice(0, 5).forEach((e) => {
+          lines.push(`  - [${e.kind}] ${e.msg}`);
+        });
+      }
+      const report = lines.filter(Boolean).join("\n");
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(report).then(() => showToast("Bug report copied! Paste it in chat.")).catch(() => showToast("Copy failed — select from prompt"));
+      } else {
+        window.prompt("Copy bug report:", report);
+      }
+    }
+
+    // Build quick module jump chips
+    document.getElementById("moduleJumpGrid").innerHTML = MODULES.map((m) => `
+      <button type="button" data-jump="${m.id}" class="px-2 py-1 rounded border border-stone-200 bg-white hover:bg-emerald-50 hover:border-emerald-300 text-[10px] font-semibold text-stone-700">${esc(m.label)}</button>
+    `).join("");
+
+    document.getElementById("moduleJumpGrid").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-jump]");
+      if (btn) jumpToModule(btn.dataset.jump);
+    });
+    document.getElementById("auditList").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-audit-idx]");
+      if (btn) flashAuditIssue(Number(btn.dataset.auditIdx));
+    });
+
+    // Preset buttons
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [w, h] = btn.dataset.preset.split("x").map(Number);
+        state.presetW = w;
+        state.presetH = h;
+        document.querySelectorAll(".preset-btn").forEach((b) => {
+          b.className = b === btn
+            ? "preset-btn px-2 py-1 rounded-md bg-white text-emerald-800 shadow-sm"
+            : "preset-btn px-2 py-1 rounded-md text-stone-600 hover:text-stone-900";
+        });
+        applyPhoneSize();
+        setTimeout(runLayoutAudit, 250);
+      });
+    });
+
+    document.getElementById("btnRotate").addEventListener("click", () => {
+      state.landscape = !state.landscape;
+      applyPhoneSize();
+      setTimeout(runLayoutAudit, 250);
+    });
+    document.getElementById("zoomSelect").addEventListener("change", (e) => {
+      state.zoomMode = e.target.value;
+      applyPhoneSize();
+    });
+    document.getElementById("btnModeLive").addEventListener("click", () => setSetupMode(false));
+    document.getElementById("btnModeSetup").addEventListener("click", () => setSetupMode(true));
+    document.getElementById("apkBtnServer").addEventListener("click", () => setSetupMode(!state.setupOpen));
+    document.getElementById("apkBtnUpdate").addEventListener("click", checkGitHubUpdates);
+    document.getElementById("setupCheckUpdateBtn").addEventListener("click", checkGitHubUpdates);
+    document.getElementById("updateCloseBtn").addEventListener("click", () => document.getElementById("updateModal").classList.add("hidden"));
+    document.getElementById("apkBtnReload").addEventListener("click", () => iframe.contentWindow?.location.reload());
+    document.getElementById("navReloadBtn").addEventListener("click", () => iframe.contentWindow?.location.reload());
+    document.getElementById("navHomeBtn").addEventListener("click", () => jumpToModule("home"));
+    document.getElementById("navBackBtn").addEventListener("click", () => {
+      if (state.setupOpen) { setSetupMode(false); return; }
+      try { iframe.contentWindow?.history.back(); } catch {}
+    });
+
+    document.getElementById("setupScanQrBtn").addEventListener("click", () => {
+      const hint = document.getElementById("setupHintMsg");
+      hint.classList.remove("hidden");
+      hint.textContent = "On your phone, this opens the camera QR scanner to read the 'Auto-Pair App' QR code from PC Settings → Phone App & Remote.";
+    });
+    document.getElementById("setupConnectBtn").addEventListener("click", () => {
+      const val = document.getElementById("setupUrlInput").value.trim();
+      setSetupMode(false);
+      if (val && (val.startsWith("http://127.0.0.1") || val.startsWith(location.origin))) {
+        iframe.src = val;
+      } else {
+        showToast("Connected to local portal preview");
+      }
+    });
+
+    document.getElementById("btnPick").addEventListener("click", () => setPickMode(!state.pickMode));
+    document.getElementById("btnAudit").addEventListener("click", runLayoutAudit);
+    document.getElementById("btnAuditSide").addEventListener("click", runLayoutAudit);
+    document.getElementById("btnCopyBug").addEventListener("click", copyBugReport);
+    document.getElementById("btnCopyBugSide").addEventListener("click", copyBugReport);
+    document.getElementById("btnClearPicked").addEventListener("click", () => { state.picked = null; renderPicked(); });
+    document.getElementById("btnClearErrors").addEventListener("click", () => { state.errors = []; renderErrors(); });
+    document.getElementById("btnToggleInspector").addEventListener("click", () => {
+      document.getElementById("inspector").classList.toggle("hidden");
+      document.getElementById("inspector").classList.toggle("flex");
+      document.getElementById("inspector").classList.add("fixed", "inset-y-0", "right-0", "z-50", "shadow-2xl");
+    });
+    document.getElementById("btnCloseInspector").addEventListener("click", () => {
+      const ins = document.getElementById("inspector");
+      ins.classList.add("hidden");
+      ins.classList.remove("flex", "fixed", "inset-y-0", "right-0", "z-50", "shadow-2xl");
+    });
+
+    iframe.addEventListener("load", () => {
+      document.getElementById("apkProgressWrap").classList.add("hidden");
+      hookIframe();
+      setTimeout(runLayoutAudit, 800);
+    });
+    window.addEventListener("resize", applyPhoneSize);
+
+    // Fetch live APK version & LAN URL
+    fetch("/api/remote/status", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        if (d.apk?.version) state.installedVersion = d.apk.version;
+        document.getElementById("apkVerBadge").textContent = `v${state.installedVersion}`;
+        document.getElementById("setupVersionLabel").textContent = `v${state.installedVersion} · Connect to your portal PC`;
+        const lan = d.tunnel?.publicUrl || (d.lanUrls && d.lanUrls[0]?.url) || location.origin;
+        state.portalLanUrl = lan;
+        document.getElementById("setupUrlInput").value = lan;
+      })
+      .catch(() => {});
+
+    document.getElementById("apkProgressWrap").classList.remove("hidden");
+    applyPhoneSize();
+  </script>
+</body>
+</html>

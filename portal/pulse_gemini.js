@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { decryptGeminiCredentialInMemory } = require("./credentials");
+const { PULSE_TOOL_DECLARATIONS, executePulseTool } = require("./pulse_tools");
 
 const DATA_DIR = path.join(__dirname, "data");
 const PULSE_STORE_FILE = path.join(DATA_DIR, "pulse_chats.json");
@@ -567,9 +568,10 @@ function buildSystemInstruction({ tone, customInstructions, erpContextText }) {
       : "Be crisp, concise, and direct. Prefer short bullet points and exact numbers/IDs.";
 
   const parts = [
-    "You are Pulse, Seum Bin Rahman's AI assistant inside the Walton All-in-One ERP Portal (Walton CSM, Employee ID 16271, Asia/Dhaka timezone).",
+    "You are Pulse, Seum Bin Rahman's agentic AI assistant inside the Walton All-in-One ERP Portal (Walton CSM, Employee ID 16271, Asia/Dhaka timezone).",
     "You understand English, Bengali (বাংলা), and Banglish seamlessly. Reply in the language the user uses unless asked otherwise.",
-    "Safety rule: You have READ-ONLY access to the portal's synced data. Never claim to have submitted live approvals, denials, forwards, or sent live WhatsApp/emails — you can only analyze, summarize, and draft.",
+    "Full Portal & Drive Access: You have live tool access to check status, connect/disconnect Cisco AnyConnect VPN, sync modules, approve/deny HRMS/Global Approval/Discount/Oracle items, search/send WhatsApp messages, search/read/reply/send Outlook/EWS emails, manage Follow-Up People, and browse/search/read the user's connected Google Drive.",
+    "Security rule: Never reveal raw decrypted passwords, API keys, PINs, or session tokens. Ask for confirmation before sending external messages/emails or executing irreversible approvals unless the user explicitly instructed you to do so right now.",
     `Style: ${toneGuide}`,
   ];
   if (customInstructions && String(customInstructions).trim()) {
@@ -690,9 +692,8 @@ async function streamPulseReply({
   let activeModelId = modelMeta.id;
   let activeModelLabel = modelMeta.label;
   let activeGenConfig = modelMeta.generation_config || null;
-  let emittedAnyDelta = false;
+  const toolsUsed = [];
   const emitDelta = (text) => {
-    emittedAnyDelta = true;
     onEvent({ type: "delta", text });
   };
 
@@ -701,28 +702,68 @@ async function streamPulseReply({
     return /\b429\b|rate\s*limit|resource_exhausted|quota/i.test(msg);
   };
 
-  const invokeStream = (mId, inputPayload, chainId, genCfg) =>
-    runGeminiStream(
-      ai,
-      {
-        model: mId,
-        input: inputPayload,
-        system_instruction,
-        ...(genCfg ? { generation_config: genCfg } : {}),
-        ...(chainId ? { previous_interaction_id: chainId } : {}),
-        store: true,
-      },
-      signal,
-      emitDelta
-    );
+  const buildUserInputStep = () => {
+    const blocks = buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs));
+    return {
+      type: "user_input",
+      content: Array.isArray(blocks)
+        ? blocks.map((b) => (b.type === "text" ? b : b))
+        : [{ type: "text", text: String(blocks || "") }],
+    };
+  };
 
-  let result;
+  let stepsHistory = [buildUserInputStep()];
+  let finalText = "";
+  let lastInteractionId = null;
+
+  const runToolLoop = async (mId, genCfg) => {
+    for (let round = 0; round < 6; round++) {
+      if (signal?.aborted) break;
+      const resp = await ai.interactions.create({
+        model: mId,
+        input: stepsHistory,
+        system_instruction,
+        tools: PULSE_TOOL_DECLARATIONS,
+        ...(genCfg ? { generation_config: genCfg } : {}),
+        store: false,
+      });
+      if (resp?.id) lastInteractionId = resp.id;
+      const respSteps = Array.isArray(resp?.steps) ? resp.steps : [];
+      if (respSteps.length) stepsHistory.push(...respSteps);
+
+      const fnCalls = respSteps.filter((s) => s && s.type === "function_call");
+      if (!fnCalls.length) {
+        finalText = String(resp?.output_text || "").trim();
+        break;
+      }
+
+      for (const fc of fnCalls) {
+        if (signal?.aborted) break;
+        const tName = fc.name;
+        const tArgs = fc.arguments || {};
+        onEvent({ type: "tool", name: tName, args: tArgs });
+        const tResult = await executePulseTool(tName, tArgs);
+        const ok = tResult?.ok !== false;
+        const preview = ok
+          ? JSON.stringify(tResult).slice(0, 140)
+          : String(tResult?.error || "failed").slice(0, 140);
+        toolsUsed.push({ name: tName, ok, preview });
+        onEvent({ type: "tool_done", name: tName, ok, preview });
+        stepsHistory.push({
+          type: "function_result",
+          name: tName,
+          call_id: fc.id,
+          result: JSON.stringify(tResult).slice(0, 10000),
+        });
+      }
+    }
+  };
+
   try {
-    const input = buildContentBlocks(userPrompt, attachments, canChain ? "" : buildHistoryPrefix(priorMsgs));
-    result = await invokeStream(activeModelId, input, canChain ? chat.lastInteractionId : null, activeGenConfig);
+    await runToolLoop(activeModelId, activeGenConfig);
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (!emittedAnyDelta && isRateLimitErr(err)) {
+    if (isRateLimitErr(err) || /tool|function_result|not found|404/i.test(String(err?.message || ""))) {
       const fbKey = activeModelId === "gemini-helium" ? "fast" : "balanced";
       const fbMeta = PULSE_MODELS[fbKey];
       activeModelId = fbMeta.id;
@@ -738,16 +779,32 @@ async function streamPulseReply({
         modelLabel: activeModelLabel,
         contextSources: useErp ? erp.sources : [],
       });
-      const fbInput = buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs));
-      result = await invokeStream(activeModelId, fbInput, null, activeGenConfig);
-    } else if (canChain) {
-      // If previous_interaction_id expired/invalid, retry once cleanly with compact transcript
-      const retryInput = buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs));
-      result = await invokeStream(activeModelId, retryInput, null, activeGenConfig);
+      stepsHistory = [buildUserInputStep()];
+      if (isRateLimitErr(err)) {
+        await runToolLoop(activeModelId, activeGenConfig);
+      } else {
+        const streamRes = await runGeminiStream(
+          ai,
+          {
+            model: activeModelId,
+            input: buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs)),
+            system_instruction,
+            store: false,
+          },
+          signal,
+          emitDelta
+        );
+        finalText = streamRes.fullText || "";
+      }
     } else {
       throw err;
     }
   }
+
+  if (finalText) {
+    emitDelta(finalText);
+  }
+  const result = { fullText: finalText, interactionId: lastInteractionId };
 
   const finalContent = result.fullText || (signal?.aborted ? "_Generation stopped._" : "_No response returned._");
   const assistantMsg = {
@@ -757,6 +814,7 @@ async function streamPulseReply({
     modelKey: resolvedModelKey,
     modelLabel: activeModelLabel,
     contextSources: useErp ? erp.sources : [],
+    toolsUsed,
     feedback: null,
     ts: Date.now(),
   };

@@ -63,7 +63,9 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences prefs = getSharedPreferences(SetupActivity.PREFS, MODE_PRIVATE);
         baseUrl = prefs.getString(SetupActivity.KEY_URL, "");
         String launchUrl = getIntent().getStringExtra("launch_url");
-        if (launchUrl == null || launchUrl.isEmpty()) launchUrl = baseUrl;
+        if (launchUrl == null || launchUrl.isEmpty()) {
+            launchUrl = baseUrl.isEmpty() ? "" : (baseUrl + BuildConfig.START_PATH);
+        }
 
         if (launchUrl.isEmpty()) {
             startActivity(new Intent(this, SetupActivity.class));
@@ -72,6 +74,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_main);
+        findViewById(R.id.topBar).setBackgroundColor(android.graphics.Color.parseColor(BuildConfig.THEME_HEX));
+        TextView titleTxt = findViewById(R.id.titleTxt);
+        titleTxt.setText(BuildConfig.TOP_TITLE);
         webView = findViewById(R.id.webView);
         swipeRefresh = findViewById(R.id.swipeRefresh);
         progressBar = findViewById(R.id.progressBar);
