@@ -553,11 +553,19 @@
           <a id="remoteApkLink" href="/api/remote/apk" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Download Walton ERP APK</a>
           <a id="remotePulseApkLink" href="/api/remote/pulse-apk" class="px-2 py-0.5 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">Download Pulse AI APK</a>
         </div>
-        <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+        <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+          <div class="rounded-lg border border-indigo-200 bg-indigo-50/40 p-2.5 flex items-start gap-2.5">
+            <img id="phoneSetupQrImg" alt="Phone Setup QR" class="w-28 h-28 rounded border border-indigo-200 bg-white shrink-0" />
+            <div class="min-w-0 space-y-1">
+              <div class="text-[10.5px] font-bold text-indigo-900">1. Scan Setup QR on Phone</div>
+              <div class="text-[10px] text-slate-600 leading-snug">Open <strong>Walton ERP</strong> or <strong>Pulse AI</strong> → tap <strong>Scan Setup QR</strong>. It fills your PC URL and sends a permission request here.</div>
+              <div id="phoneSetupQrUrls" class="text-[9.5px] font-mono text-indigo-700 break-all"></div>
+            </div>
+          </div>
           <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 space-y-1.5">
             <div class="flex items-center justify-between">
               <span class="text-[10.5px] font-bold text-amber-900">Pending Phone Access Requests (<span id="pendingDevCount">0</span>)</span>
-              <span class="text-[9.5px] text-amber-700">No QR needed — apps send requests here</span>
+              <span class="text-[9.5px] text-amber-700">2. Approve scanned or manual requests</span>
             </div>
             <div id="pendingDevList" class="space-y-1.5 text-[11px] text-slate-500">No pending requests.</div>
           </div>
@@ -10430,11 +10438,29 @@
       }
     }
 
+    async function loadPhoneSetupQr() {
+      const img = document.getElementById("phoneSetupQrImg");
+      const urlsEl = document.getElementById("phoneSetupQrUrls");
+      if (!img) return;
+      try {
+        const res = await fetch("/api/remote/setup-qr", { cache: "no-store" });
+        if (!res.ok) return;
+        const d = await res.json();
+        if (d.ok && d.qrDataUrl) {
+          img.src = d.qrDataUrl;
+          if (urlsEl) {
+            urlsEl.textContent = [d.tunnelUrl, ...(d.lanUrls || [])].filter(Boolean).join(" · ");
+          }
+        }
+      } catch {}
+    }
+
     async function loadRemoteStatus() {
       try {
         const res = await fetch("/api/remote/status", { cache: "no-store" });
         if (res.ok) updateRemoteStatusUI(await res.json());
       } catch {}
+      loadPhoneSetupQr();
     }
 
     document.getElementById("vpnHeaderBadge")?.addEventListener("click", () => {

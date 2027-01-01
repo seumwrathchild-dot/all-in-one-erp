@@ -823,6 +823,25 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { ok: false, error: err.message || "QR generation failed." });
     }
   }
+  if (url.pathname === "/api/remote/setup-qr" && req.method === "GET") {
+    try {
+      const lan = getLanUrls(PORT);
+      const t = getTunnelStatus();
+      const lanUrls = lan.map((x) => x.url).filter(Boolean);
+      const tunnelUrl = t.running && t.publicUrl ? t.publicUrl : "";
+      const primaryUrl = tunnelUrl || lanUrls[0] || `http://127.0.0.1:${PORT}`;
+      const payload = JSON.stringify({
+        t: "walton_erp_setup",
+        url: primaryUrl,
+        tunnelUrl,
+        lanUrls,
+      });
+      const qrDataUrl = await QRCode.toDataURL(payload, { margin: 1, width: 220 });
+      return sendJson(res, 200, { ok: true, url: primaryUrl, tunnelUrl, lanUrls, qrDataUrl });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "Setup QR generation failed." });
+    }
+  }
   if (url.pathname === "/api/remote/apk" && req.method === "GET") {
     if (!fs.existsSync(APK_LATEST_FILE)) {
       return sendJson(res, 404, { ok: false, error: "Android APK has not been built yet." });

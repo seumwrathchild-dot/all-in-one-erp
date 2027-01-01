@@ -34,14 +34,35 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="2dp"
-                android:text="Request access from your PC portal"
+                android:text="Scan Setup QR on PC, then approve access"
                 android:textColor="#78716C"
                 android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnScanSetupQr"
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:layout_marginTop="16dp"
+                android:backgroundTint="#236250"
+                android:text="Scan Setup QR from PC"
+                android:textAllCaps="false"
+                android:textColor="#FFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center"
+                android:text="— or enter server URL manually —"
+                android:textColor="#A8A29E"
+                android:textSize="11sp" />
 
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
+                android:layout_marginTop="12dp"
                 android:text="Portal Server URL"
                 android:textColor="#57534E"
                 android:textSize="12sp"
@@ -79,12 +100,12 @@
             <Button
                 android:id="@+id/btnRequestAccess"
                 android:layout_width="match_parent"
-                android:layout_height="48dp"
-                android:layout_marginTop="16dp"
-                android:backgroundTint="#2D7A64"
+                android:layout_height="46dp"
+                android:layout_marginTop="14dp"
+                android:backgroundTint="#EEF2FF"
                 android:text="Request Access from PC"
                 android:textAllCaps="false"
-                android:textColor="#FFFFFF"
+                android:textColor="#312E81"
                 android:textStyle="bold" />
 
             <!-- Waiting Approval Card -->
