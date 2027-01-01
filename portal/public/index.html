@@ -1023,16 +1023,25 @@
         <!-- Overdue & Pending Table -->
         <div class="bg-white border border-slate-200 rounded-lg overflow-hidden">
           <div class="table-scroll">
-            <table class="w-full table-fixed border-collapse text-left min-w-0" style="table-layout:fixed;width:100%;">
+            <table id="fuTable" class="w-full table-fixed border-collapse text-left min-w-0" style="table-layout:fixed;width:100%;">
+              <colgroup id="fuColGroup">
+                <col data-fu-col="0" style="width:12%" />
+                <col data-fu-col="1" style="width:11%" />
+                <col data-fu-col="2" style="width:10%" />
+                <col data-fu-col="3" style="width:23%" />
+                <col data-fu-col="4" style="width:20%" />
+                <col data-fu-col="5" style="width:5%" />
+                <col data-fu-col="6" style="width:19%" />
+              </colgroup>
               <thead>
                 <tr class="sticky-header-r1 border-b border-slate-200">
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[14%]">Person</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[12%]">Channel / Group</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[11%]">Tagged / Sent By</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[24%]">Subject / Message</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[20%]">Reply</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 w-[6%]">Age</th>
-                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 text-right w-[13%]">AI Status / Done</th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Person<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="0" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Channel / Group<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="1" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Tagged / Sent By<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="2" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Subject / Message<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="3" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Reply<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="4" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="relative select-none px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600">Age<span class="fu-col-resizer absolute top-0 right-0 w-2 h-full cursor-col-resize hover:bg-indigo-400/50 active:bg-indigo-500/70 transition-colors" data-fu-resize="5" title="Drag left/right to resize column (double-click to reset)"></span></th>
+                  <th class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-600 text-right">AI Status / Done</th>
                 </tr>
               </thead>
               <tbody id="fuTableBody" class="divide-y divide-slate-200"></tbody>
@@ -3291,7 +3300,10 @@
       else if (isTop) titleEl.textContent = "Top Tier Command View";
       else if (isOthers) titleEl.textContent = "WhatsApp — Group Tags & 1:1 Chats";
       else if (isMail) titleEl.textContent = "Mail — Outlook Inbox (seum16271@waltonbd.com)";
-      else if (isFu) titleEl.textContent = "Follow-Up People — Overdue Tracker";
+      else if (isFu) {
+        titleEl.textContent = "Follow-Up People — Overdue Tracker";
+        if (typeof autoRunFollowUpAi === "function") autoRunFollowUpAi();
+      }
       else if (isGa) titleEl.textContent = "Global Approval Queue";
       else if (isHrms) titleEl.textContent = "HRMS Approval — Compiled Pending Queue";
       else if (isDisc) titleEl.textContent = "Discount Approval Queue";
@@ -3805,7 +3817,6 @@
             <input data-ga-file-note="${item.id}" type="text" placeholder="Attachment note (optional)" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[10px] focus:outline-none focus:border-indigo-500" />
             <button data-gaaction="upload" data-id="${item.id}" class="px-2 py-0.5 rounded border border-purple-300 bg-purple-50 hover:bg-purple-100 text-purple-800 text-[10px] font-semibold">Queue Upload</button>
           </div>
-          ${renderWaConfirmPanel("global-approval", item)}
         </div>
       `;
     }
@@ -3846,7 +3857,6 @@
             <td class="px-2.5 py-2 align-middle">
               <div class="text-[12px] font-semibold text-slate-900 line-clamp-2" title="${escapeHtml(item.subject)}">${escapeHtml(item.subject)}</div>
               ${item.comment ? `<div class="text-[10px] text-slate-500 truncate mt-0.5">Note: ${escapeHtml(item.comment)}</div>` : ''}
-              <div class="mt-1">${renderWaConfirmBadge(item.waConfirm, "global-approval", item.id)}</div>
             </td>
             <td class="px-2.5 py-2 align-middle">
               <div class="text-[11px] font-semibold text-slate-900">${escapeHtml(item.insertedByName || '')}</div>
@@ -10637,11 +10647,70 @@
       refreshShellSummary();
     }
 
+    state.fuAiAutoRunning = false;
+    state.fuAiAutoTriedKeys = new Set();
+
+    function getVisibleFuItemsForAi() {
+      const q = (state.globalSearch || "").trim().toLowerCase();
+      return (state.fuItems || []).filter(item => {
+        if (state.fuPersonFilter && item.personId !== state.fuPersonFilter) return false;
+        if (state.fuChip === "overdue" && !item.isOverdue) return false;
+        if (state.fuChip === "ai_done" && !(item.ai && (item.ai.status === "done" || item.ai.status === "fyi"))) return false;
+        if (state.fuChip === "wp" && item.channel !== "wp") return false;
+        if (state.fuChip === "mail" && item.channel !== "mail") return false;
+        if (q && ![item.personName, item.groupName, item.taggedBy, item.subject, item.text, item.reply?.text, item.ai?.reason].join(" ").toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    async function autoRunFollowUpAi({ maxBatches = 3, batchSize = 20 } = {}) {
+      if (state.fuAiAutoRunning) return;
+      if (!(state.fuItems || []).length) return;
+      const pendingAll = getVisibleFuItemsForAi().filter(x => !x.ai && !state.fuAiAutoTriedKeys.has(x.itemKey));
+      if (!pendingAll.length) return;
+
+      state.fuAiAutoRunning = true;
+      const btn = document.getElementById("btnFuAiCheck");
+      renderFollowUp();
+      try {
+        for (let b = 0; b < maxBatches; b++) {
+          const remaining = getVisibleFuItemsForAi().filter(x => !x.ai && !state.fuAiAutoTriedKeys.has(x.itemKey));
+          if (!remaining.length) break;
+          const batch = remaining.slice(0, batchSize);
+          batch.forEach(x => state.fuAiAutoTriedKeys.add(x.itemKey));
+          if (btn) { btn.disabled = true; btn.textContent = `⏳ AI Checking (${remaining.length} left)...`; }
+          const res = await fetch("/api/follow-up/ai-check", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              itemKeys: batch.map(x => x.itemKey),
+              force: false,
+              strictQuoted: document.getElementById("fuStrictQuoted")?.checked !== false,
+              includeCc: Boolean(document.getElementById("fuIncludeCc")?.checked),
+            }),
+          });
+          const d = await res.json().catch(() => null);
+          if (!res.ok || !d?.ok) {
+            console.warn("Auto Follow-Up AI stopped:", d?.error || res.status);
+            break;
+          }
+          applyFuReport(d);
+        }
+      } catch (err) {
+        console.warn("Auto Follow-Up AI error:", err);
+      } finally {
+        state.fuAiAutoRunning = false;
+        if (btn) { btn.disabled = false; btn.textContent = "✨ AI Check Done"; }
+        renderFollowUp();
+      }
+    }
+
     async function loadFollowUp() {
       try {
         const res = await fetch(`/api/follow-up?${getFuQueryParams()}`, { cache: "no-store" });
         if (!res.ok) return;
         applyFuReport(await res.json());
+        if (state.activeTab === "follow-up") autoRunFollowUpAi();
       } catch {}
     }
 
@@ -10661,6 +10730,7 @@
         if (!res.ok || !d.ok) throw new Error(d.error || "Sync failed");
         applyFuReport(d);
         showToast(`Follow-Up synced · ${d.summary?.overdueCount || 0} overdue`);
+        autoRunFollowUpAi();
       } catch (err) {
         showToast("Follow-Up sync error: " + (err.message || "failed"));
       } finally {
@@ -10884,20 +10954,26 @@
           replyHtml = `<div class="text-[10px] text-slate-400 italic">No reply yet</div><div class="text-[9.5px] text-slate-500 line-clamp-2 mt-0.5">${escapeHtml(ai.reason)}</div>`;
         }
 
+        const isAutoChecking = !ai && state.fuAiAutoRunning && !state.fuAiAutoTriedKeys.has(item.itemKey);
         const actionHtml = ai
           ? `
-            <div class="flex flex-col items-end gap-1">
-              <span title="${escapeHtml(ai.reason || '')}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${aiMeta.badgeCls}">✨ ${aiMeta.label} ${ai.confidence || 0}%</span>
-              ${ai.reason ? `<div class="text-[9px] text-slate-500 line-clamp-2 text-right leading-tight max-w-[140px]" title="${escapeHtml(ai.reason)}">${escapeHtml(ai.reason)}</div>` : ''}
-              <div class="flex items-center justify-end gap-1">
-                <button type="button" data-fuact="dismiss" data-item-key="${escapeHtml(item.itemKey)}" class="px-2 py-0.5 rounded border text-[10px] font-semibold ${isAiDone ? 'border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white' : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700'}">✓ Done</button>
-                <button type="button" data-fuact="ai-one" data-item-key="${escapeHtml(item.itemKey)}" title="Re-check with Gemini AI" class="px-1.5 py-0.5 rounded border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-[10px] font-semibold">↻</button>
+            <div class="rounded-md border p-1.5 text-left space-y-1 ${aiMeta.boxCls}">
+              <div class="flex flex-wrap items-center justify-between gap-1">
+                <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${aiMeta.badgeCls}">✨ ${aiMeta.label} ${ai.confidence || 0}%</span>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button type="button" data-fuact="ai-one" data-item-key="${escapeHtml(item.itemKey)}" title="Re-check with Gemini AI" class="px-1 py-0.5 rounded border border-violet-200 bg-white hover:bg-violet-50 text-violet-700 text-[9.5px] font-semibold">↻</button>
+                  <button type="button" data-fuact="dismiss" data-item-key="${escapeHtml(item.itemKey)}" class="px-1.5 py-0.5 rounded border text-[9.5px] font-semibold ${isAiDone ? 'border-emerald-600 bg-emerald-600 hover:bg-emerald-700 text-white' : 'border-emerald-300 bg-white hover:bg-emerald-50 text-emerald-700'}">✓ Done</button>
+                </div>
               </div>
+              ${ai.reason ? `<div class="text-[10px] leading-snug text-left whitespace-normal break-words">${escapeHtml(ai.reason)}</div>` : ''}
             </div>
           `
           : `
             <div class="flex flex-wrap items-center justify-end gap-1">
-              <button type="button" data-fuact="ai-one" data-item-key="${escapeHtml(item.itemKey)}" title="Check status & reply with Gemini AI" class="px-1.5 py-1 rounded border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-[10px] font-semibold">✨ AI</button>
+              ${isAutoChecking
+                ? `<span class="px-1.5 py-1 rounded border border-violet-200 bg-violet-50 text-violet-700 text-[10px] font-semibold">⏳ AI checking...</span>`
+                : `<button type="button" data-fuact="ai-one" data-item-key="${escapeHtml(item.itemKey)}" title="Check status & reply with Gemini AI" class="px-1.5 py-1 rounded border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-700 text-[10px] font-semibold">✨ AI</button>`
+              }
               <button type="button" data-fuact="dismiss" data-item-key="${escapeHtml(item.itemKey)}" class="px-2 py-1 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-semibold">✓ Done</button>
             </div>
           `;
@@ -11224,6 +11300,78 @@
       }
     });
 
+    function initFuTableResizer() {
+      const table = document.getElementById("fuTable");
+      const colGroup = document.getElementById("fuColGroup");
+      if (!table || !colGroup) return;
+      const STORAGE_KEY = "ucp_fu_col_widths";
+      const DEFAULTS = [12, 11, 10, 23, 20, 5, 19];
+      const MIN_PCT = 4;
+
+      let widths = [...DEFAULTS];
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        if (Array.isArray(saved) && saved.length === 7 && saved.every(n => Number.isFinite(n) && n >= MIN_PCT)) {
+          widths = saved;
+        }
+      } catch {}
+
+      const applyWidths = () => {
+        colGroup.querySelectorAll("col[data-fu-col]").forEach((col, i) => {
+          col.style.width = `${widths[i].toFixed(2)}%`;
+        });
+      };
+      applyWidths();
+
+      let dragIdx = -1;
+      let startX = 0;
+      let startW0 = 0;
+      let startW1 = 0;
+      let tableW = 1;
+
+      table.querySelectorAll(".fu-col-resizer").forEach(handle => {
+        handle.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          dragIdx = Number(handle.dataset.fuResize);
+          if (!Number.isInteger(dragIdx) || dragIdx < 0 || dragIdx >= widths.length - 1) { dragIdx = -1; return; }
+          startX = e.clientX;
+          startW0 = widths[dragIdx];
+          startW1 = widths[dragIdx + 1];
+          tableW = Math.max(1, table.getBoundingClientRect().width);
+          document.body.classList.add("select-none");
+          document.body.style.cursor = "col-resize";
+        });
+        handle.addEventListener("dblclick", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          widths = [...DEFAULTS];
+          applyWidths();
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widths)); } catch {}
+          showToast("Follow-Up columns reset");
+        });
+      });
+
+      document.addEventListener("mousemove", (e) => {
+        if (dragIdx < 0) return;
+        const deltaPct = ((e.clientX - startX) / tableW) * 100;
+        const pairSum = startW0 + startW1;
+        let next0 = Math.max(MIN_PCT, Math.min(pairSum - MIN_PCT, startW0 + deltaPct));
+        widths[dragIdx] = next0;
+        widths[dragIdx + 1] = pairSum - next0;
+        applyWidths();
+      });
+
+      document.addEventListener("mouseup", () => {
+        if (dragIdx < 0) return;
+        dragIdx = -1;
+        document.body.classList.remove("select-none");
+        document.body.style.cursor = "";
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(widths)); } catch {}
+      });
+    }
+
+    initFuTableResizer();
     loadFollowUp();
 
     // =========================================================================
@@ -11311,7 +11459,6 @@
               ${qs.length ? `<span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[8.5px] font-bold shrink-0">QUEUED (${qs.length})</span>` : ''}
             </div>
             <div class="text-[11px] font-semibold text-slate-900 line-clamp-2 mt-1 leading-snug">${escapeHtml(item.subject)}</div>
-            <div class="mt-1">${renderWaConfirmBadge(item.waConfirm, "global-approval", item.id)}</div>
             <div class="flex items-center justify-between gap-2 mt-1">
               <span class="text-[9.5px] text-slate-500 truncate">${escapeHtml(item.insertedByName || '')}${item.insertedById ? ` (${escapeHtml(item.insertedById)})` : ''}${item.insertedAt ? ` · ${escapeHtml(item.insertedAt)}` : ''}</span>
               <span class="flex items-center gap-1 shrink-0">
@@ -11625,7 +11772,7 @@
         <div class="shrink-0 bg-[#f0f2f5] border-b border-slate-200 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
           <div class="min-w-0">
             <div class="text-xs font-bold text-slate-900 truncate">${escapeHtml(activeTitle)}</div>
-            <div class="text-[10px] text-slate-500 truncate">${escapeHtml(item.sender || "")} · ${escapeHtml(item.time || "")}</div>
+            <div class="text-[10px] text-slate-500 truncate">${escapeHtml((item.sender && item.sender !== activeTitle) ? `${item.sender} · ${item.time || ""}` : (item.time || ""))}</div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             ${targetIdx >= 0 ? `<button id="btnWpJumpTag" type="button" class="px-2 py-1 rounded border border-amber-300 bg-amber-50 hover:bg-amber-100 text-[10px] font-semibold text-amber-900">📍 Jump to Tag</button>` : ''}

@@ -384,6 +384,33 @@ function displayNameFor(jid, fallback = "") {
   return formatContactDisplay(jid, savedName);
 }
 
+function stripGroupIdSuffix(label) {
+  return String(label || "").replace(/\s*\(\+?\d{14,22}\)\s*$/g, "").trim();
+}
+
+function resolvePersonNameOnly(jid, fallback = "") {
+  if (!jid) return stripGroupIdSuffix(fallback);
+  const cleanFb = stripGroupIdSuffix(fallback);
+  const directName = store.contactNames[jid];
+  if (directName) return directName;
+  const digits = String(jid).split("@")[0].split(":")[0].replace(/\D/g, "");
+  if (digits) {
+    const resolved = resolveLidDisplayName(digits);
+    if (resolved && !resolved.startsWith("+")) return resolved;
+    if (cleanFb) return cleanFb;
+    if (resolved) return resolved;
+    return `+${digits}`;
+  }
+  return cleanFb || jid;
+}
+
+function formatGroupSender(rawSender, senderJid, groupJid) {
+  if (senderJid && !isGroupJid(senderJid)) {
+    return resolvePersonNameOnly(senderJid, rawSender) || store.groupNames[groupJid] || "Member";
+  }
+  return stripGroupIdSuffix(rawSender) || store.groupNames[groupJid] || "Member";
+}
+
 function getOwnIdentifiers() {
   if (sock?.user?.id || sock?.user?.lid) {
     return {
@@ -484,10 +511,10 @@ function ingestMessage(msg) {
   const ts = Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000);
   const fromMe = !!msg.key.fromMe;
   const pushName = (msg.pushName || "").trim();
-  const participantJid = fromMe ? "" : (msg.key.participant || "");
-  const participantAlt = fromMe ? "" : (msg.key.participantAlt || "");
+  const participantJid = fromMe ? "" : (msg.key.participant || msg.participant || "");
+  const participantAlt = fromMe ? "" : (msg.key.participantAlt || msg.participantAlt || "");
   if (participantJid && participantAlt) recordLidMapping(participantJid, participantAlt);
-  const senderJid = fromMe ? "" : (participantJid || jid);
+  const senderJid = fromMe ? "" : (participantJid || participantAlt || jid);
 
   const ci = extractContextInfo(msg);
   const mentionedJids = Array.isArray(ci?.mentionedJid) ? ci.mentionedJid : [];
@@ -497,8 +524,8 @@ function ingestMessage(msg) {
   if (!fromMe && isDirectJid(jid) && pushName && !store.contactNames[jid]) {
     store.contactNames[jid] = pushName;
   }
-  if (!fromMe && isGroupJid(jid) && msg.key.participant && pushName && !store.contactNames[msg.key.participant]) {
-    store.contactNames[msg.key.participant] = pushName;
+  if (!fromMe && isGroupJid(jid) && participantJid && pushName && !store.contactNames[participantJid]) {
+    store.contactNames[participantJid] = pushName;
   }
 
   // Track conversation history (up to 60 most recent messages per chat)
@@ -533,7 +560,7 @@ function ingestMessage(msg) {
     historyList.push({
       id: entryId,
       fromMe,
-      sender: fromMe ? "You" : formatContactDisplay(senderJid, store.contactNames[senderJid] || pushName),
+      sender: fromMe ? "You" : (isGroupJid(jid) ? formatGroupSender(pushName, senderJid, jid) : displayNameFor(senderJid, store.contactNames[senderJid] || pushName)),
       senderJid: fromMe ? "" : senderJid,
       ...(participantAlt ? { senderAlt: participantAlt } : {}),
       ...(mentionedJids.length ? { mentionedJids } : {}),
@@ -555,7 +582,13 @@ function ingestMessage(msg) {
       historyList[refIdx].quotedStanzaId = quotedStanzaId;
       historyList[refIdx].quotedParticipant = quotedParticipant;
     }
-    if (!fromMe && senderJid && !historyList[refIdx].senderJid) {
+    if (!fromMe && senderJid && !isGroupJid(senderJid) && (!historyList[refIdx].senderJid || isGroupJid(historyList[refIdx].senderJid))) {
+      historyList[refIdx].senderJid = senderJid;
+      historyList[refIdx].sender = isGroupJid(jid)
+        ? formatGroupSender(pushName, senderJid, jid)
+        : displayNameFor(senderJid, store.contactNames[senderJid] || pushName);
+      if (participantAlt) historyList[refIdx].senderAlt = participantAlt;
+    } else if (!fromMe && senderJid && !historyList[refIdx].senderJid) {
       historyList[refIdx].senderJid = senderJid;
     }
     if (media.fileUrl && !historyList[refIdx].fileUrl) {
@@ -628,7 +661,7 @@ function formatChatHistory(chat, taggedMsgId = "") {
       return {
         id: hid,
         fromMe: !!h.fromMe,
-        sender: h.fromMe ? "You" : (chat.isGroup ? h.sender : displayNameFor(chat.jid, h.sender)),
+        sender: h.fromMe ? "You" : (chat.isGroup ? formatGroupSender(h.sender, h.senderJid, chat.jid) : displayNameFor(chat.jid, h.sender)),
         text: formatMentionTokens(h.text || ""),
         time: formatTime(h.ts),
         ts: h.ts || 0,
@@ -724,9 +757,7 @@ function buildOthersSnapshot() {
   resolvedMentions.sort((a, b) => (b.m.ts || 0) - (a.m.ts || 0));
 
   const tagItems = resolvedMentions.slice(0, 50).map(({ m, grpChat, fullText }) => {
-    const resolvedSender = m.senderJid
-      ? formatContactDisplay(m.senderJid, store.contactNames[m.senderJid] || m.senderName)
-      : (m.senderName || "Member");
+    const resolvedSender = formatGroupSender(m.senderName, m.senderJid, m.groupJid);
     const displayText = formatMentionTokens(fullText);
     const history = formatChatHistory(grpChat, m.id);
     if (!history.some((h) => h.id === m.id)) {
