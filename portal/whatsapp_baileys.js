@@ -1325,19 +1325,26 @@ function refreshOthersSnapshotNow() {
   return { ok: true, ...writeOthersSnapshot() };
 }
 
+function normalizeWaTargetJid(jidOrPhone) {
+  let target = String(jidOrPhone || "").trim();
+  if (!target) throw new Error("Missing WhatsApp recipient JID or phone number.");
+  if (target.includes("@")) return target;
+  let digits = target.replace(/\D/g, "");
+  if (!digits) throw new Error("Invalid WhatsApp phone number.");
+  // Fix common Bangladesh missing-zero typos: +881XXXXXXXXX (12 digits) -> 8801XXXXXXXXX (13 digits)
+  if (digits.length === 12 && digits.startsWith("881")) digits = "880" + digits.slice(2);
+  else if (digits.length === 11 && digits.startsWith("01")) digits = "88" + digits;
+  else if (digits.length === 10 && digits.startsWith("1")) digits = "880" + digits;
+  return `${digits}@s.whatsapp.net`;
+}
+
 async function sendWaText(jidOrPhone, text) {
   const cleanText = String(text || "").trim();
   if (!cleanText) throw new Error("Message text is empty.");
   if (!sock || !status.connected) {
     throw new Error("WhatsApp (Baileys) is not connected right now.");
   }
-  let target = String(jidOrPhone || "").trim();
-  if (!target) throw new Error("Missing WhatsApp recipient JID or phone number.");
-  if (!target.includes("@")) {
-    const digits = target.replace(/\D/g, "");
-    if (!digits) throw new Error("Invalid WhatsApp phone number.");
-    target = `${digits}@s.whatsapp.net`;
-  }
+  const target = normalizeWaTargetJid(jidOrPhone);
   const sent = await sock.sendMessage(target, { text: cleanText });
   const tsSec = Math.floor(Date.now() / 1000);
   try {
@@ -1381,13 +1388,7 @@ async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
   if (!sock || !status.connected) {
     throw new Error("WhatsApp (Baileys) is not connected right now.");
   }
-  let target = String(jidOrPhone || "").trim();
-  if (!target) throw new Error("Missing WhatsApp recipient JID or phone number.");
-  if (!target.includes("@")) {
-    const digits = target.replace(/\D/g, "");
-    if (!digits) throw new Error("Invalid WhatsApp phone number.");
-    target = `${digits}@s.whatsapp.net`;
-  }
+  const target = normalizeWaTargetJid(jidOrPhone);
   const cleanB64 = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z+]+;base64,/, "").trim();
   if (!cleanB64) throw new Error("Screenshot image data is empty.");
   const buf = Buffer.from(cleanB64, "base64");
