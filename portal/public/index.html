@@ -2074,7 +2074,7 @@
 
         <div id="wdSummaryCard" class="hidden bg-white border border-violet-200 rounded-xl p-3.5 shadow-soft space-y-2">
           <div class="flex flex-wrap items-center justify-between gap-2 border-b border-violet-100 pb-2">
-            <div class="text-xs font-bold text-violet-900">✨ Daily Gemini Summary</div>
+            <div id="wdSummaryTitle" class="text-xs font-bold text-violet-900">✨ Daily Gemini Summary</div>
             <div id="wdSummaryMeta" class="text-[10.5px] text-slate-500"></div>
           </div>
           <div id="wdSummaryBody" class="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed"></div>
@@ -13003,13 +13003,14 @@
           ? document.getElementById("btnWdRegen")
           : document.getElementById(isArg ? "btnWdArguments" : (lastSummaryMode === "detailed" ? "btnWdSummaryDetailed" : "btnWdSummaryPrecise"));
         const card = document.getElementById("wdSummaryCard");
-        const titleEl = card.querySelector("div > div:first-child");
+        const titleEl = document.getElementById("wdSummaryTitle");
         const bodyEl = document.getElementById("wdSummaryBody");
         const metaEl = document.getElementById("wdSummaryMeta");
         if (btn) btn.disabled = true;
         card.classList.remove("hidden");
         if (titleEl) titleEl.textContent = isArg ? "⚔ Argument Detector Report" : `✨ Daily Gemini Summary (${lastSummaryMode === "detailed" ? "Detailed" : "Precise"})`;
-        bodyEl.textContent = isArg ? `Scanning selected groups for arguments (${modelKey})…` : `Generating ${lastSummaryMode} daily Gemini summary (${modelKey})…`;
+        if (bodyEl) bodyEl.textContent = isArg ? `Scanning selected groups for arguments (${modelKey})…` : `Generating ${lastSummaryMode} daily Gemini summary (${modelKey})…`;
+        if (metaEl) metaEl.textContent = "";
         try {
           const dateStr = document.getElementById("wdDateInput")?.value || "";
           const endpoint = isArg ? "/api/wa-digest/arguments" : "/api/wa-digest/summary";
@@ -13020,10 +13021,10 @@
           });
           const d = await res.json();
           if (!res.ok || !d.ok) throw new Error(d.error || "Request failed");
-          bodyEl.textContent = d.summary || "No result returned.";
-          metaEl.textContent = `${d.dateStr} · ${d.model || modelKey} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
+          if (bodyEl) bodyEl.textContent = d.summary || "No result returned.";
+          if (metaEl) metaEl.textContent = `${d.dateStr} · ${d.model || modelKey} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
         } catch (err) {
-          bodyEl.textContent = "Error: " + (err.message || "failed");
+          if (bodyEl) bodyEl.textContent = "Error: " + (err.message || "failed");
         } finally {
           if (btn) btn.disabled = false;
         }

@@ -50,6 +50,9 @@ public class SetupActivity extends AppCompatActivity {
     public static final String PREFS = "walton_erp_prefs";
     public static final String KEY_URL = "portal_url";
     public static final String KEY_DEVICE = "device_name";
+    public static final String CREDS_PREFS = "walton_erp_creds";
+    public static final String KEY_CREDS_JSON = "creds_json";
+    public static final String KEY_CREDS_EXPORTED_AT = "creds_exported_at";
 
     private EditText inputServerUrl;
     private EditText inputDeviceName;
@@ -74,10 +77,12 @@ public class SetupActivity extends AppCompatActivity {
                     appendFeed("▸ Scanner closed — no QR read.");
                     return;
                 }
-                List<String> candidates = extractCandidateUrls(result.getContents());
+                String rawQr = result.getContents().trim();
+                handleCredentialsBundleIfPresent(rawQr);
+                List<String> candidates = extractCandidateUrls(rawQr);
                 if (candidates.isEmpty()) {
-                    appendFeed("✕ Invalid QR — scan the Setup QR in PC Settings.");
-                    Toast.makeText(this, "Invalid Setup QR — scan the Setup QR in PC Settings.", Toast.LENGTH_LONG).show();
+                    appendFeed("✕ Invalid QR — scan the Setup or Credentials QR in PC Settings.");
+                    Toast.makeText(this, "Invalid QR — scan Setup QR or Full Credentials QR in PC Settings.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 inputServerUrl.setText(candidates.get(0));
@@ -169,6 +174,32 @@ public class SetupActivity extends AppCompatActivity {
         return s;
     }
 
+    private void handleCredentialsBundleIfPresent(String raw) {
+        if (raw == null || !raw.startsWith("{")) return;
+        try {
+            JSONObject obj = new JSONObject(raw);
+            if (!"walton-erp-full-creds".equals(obj.optString("type", ""))) return;
+            JSONObject creds = obj.optJSONObject("creds");
+            if (creds == null) return;
+            SharedPreferences cp = getSharedPreferences(CREDS_PREFS, MODE_PRIVATE);
+            cp.edit()
+                .putString(KEY_CREDS_JSON, creds.toString())
+                .putString(KEY_CREDS_EXPORTED_AT, obj.optString("exportedAt", ""))
+                .apply();
+            List<String> saved = new ArrayList<>();
+            if (creds.has("oracle")) saved.add("Oracle");
+            if (creds.has("webs")) saved.add("WEBS/HRMS");
+            if (creds.has("mail")) saved.add("Mail EWS");
+            if (creds.has("vpn")) saved.add("VPN");
+            if (creds.has("gemini")) saved.add("Gemini AI");
+            String summary = saved.isEmpty() ? "none" : android.text.TextUtils.join(", ", saved);
+            appendFeed("✓ Credentials imported (" + saved.size() + "): " + summary);
+            Toast.makeText(this, "Credentials saved: " + summary, Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            appendFeed("✕ Failed to parse credentials bundle.");
+        }
+    }
+
     private List<String> extractCandidateUrls(String raw) {
         LinkedHashSet<String> set = new LinkedHashSet<>();
         String trimmed = raw == null ? "" : raw.trim();
@@ -179,6 +210,13 @@ public class SetupActivity extends AppCompatActivity {
                 if (tun.length() >= 10) set.add(tun);
                 String primary = normalizeBaseUrl(obj.optString("url", ""));
                 if (primary.length() >= 10) set.add(primary);
+                JSONArray urlsArr = obj.optJSONArray("urls");
+                if (urlsArr != null) {
+                    for (int i = 0; i < urlsArr.length(); i++) {
+                        String u = normalizeBaseUrl(urlsArr.optString(i, ""));
+                        if (u.length() >= 10) set.add(u);
+                    }
+                }
                 JSONArray arr = obj.optJSONArray("lanUrls");
                 if (arr != null) {
                     for (int i = 0; i < arr.length(); i++) {
