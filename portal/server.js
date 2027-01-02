@@ -614,20 +614,43 @@ const server = http.createServer(async (req, res) => {
     return res.end();
   }
 
-  // Push Device-Approval Flow (replaces QR pairing for phone apps)
+  // Push Device-Approval Flow (auto-approved by default so phone connects immediately after Setup QR scan)
   if (url.pathname === "/api/auth/device-request" && req.method === "POST") {
     const rl = checkRateLimit(req);
     if (!rl.allowed) return sendJson(res, 429, { ok: false, error: `Too many requests. Retry in ${rl.retryAfterSec}s.` });
     try {
       const body = await readJsonBody(req).catch(() => ({}));
+      const ip = getClientIp(req);
       const entry = createDeviceRequest({
         deviceName: body.deviceName || "Android Phone",
         appType: body.appType || "erp",
-        ip: getClientIp(req),
+        ip,
       });
-      logWork("SYS", "write", `Phone access request: ${entry.deviceName} (${entry.appType.toUpperCase()}) · Code ${entry.code}`);
-      return sendJson(res, 200, { ok: true, ...entry });
+      logWork("REMOTE", "info", `QR scanned — received connection request from ${entry.deviceName} (${entry.appType.toUpperCase()}) [${ip || "unknown"}]`);
+      const approved = approveDeviceRequest(entry.requestId);
+      const st = getDeviceRequestStatus(entry.requestId);
+      logWork("REMOTE", "ok", `Auto-approved ${approved.deviceName} (${approved.appType.toUpperCase()}) — session granted immediately`);
+      const headers = {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+      };
+      if (st?.token) {
+        headers["Set-Cookie"] = buildCookieHeaderForToken(req, st.token);
+      }
+      res.writeHead(200, headers);
+      return res.end(JSON.stringify({
+        ok: true,
+        autoApproved: true,
+        requestId: entry.requestId,
+        code: entry.code,
+        status: "approved",
+        deviceId: approved.deviceId,
+        deviceName: approved.deviceName,
+        appType: approved.appType,
+        token: st?.token || "",
+      }));
     } catch (err) {
+      logWork("REMOTE", "err", `Phone connection error: ${err.message || "failed"}`);
       return sendJson(res, 400, { ok: false, error: err.message || "Request failed." });
     }
   }
@@ -837,6 +860,7 @@ const server = http.createServer(async (req, res) => {
         lanUrls,
       });
       const qrDataUrl = await QRCode.toDataURL(payload, { margin: 1, width: 220 });
+      logWork("REMOTE", "info", `Setup QR refreshed (${[tunnelUrl, ...lanUrls].filter(Boolean).join(", ")})`);
       return sendJson(res, 200, { ok: true, url: primaryUrl, tunnelUrl, lanUrls, qrDataUrl });
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message || "Setup QR generation failed." });

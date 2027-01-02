@@ -13,6 +13,7 @@ import android.webkit.CookieManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -32,9 +33,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 
 public class SetupActivity extends AppCompatActivity {
 
@@ -48,7 +52,11 @@ public class SetupActivity extends AppCompatActivity {
     private Button btnRequestAccess;
     private LinearLayout waitingBox;
     private TextView waitingCodeTxt;
+    private ScrollView liveFeedScroll;
+    private TextView liveFeedText;
 
+    private final StringBuilder feedBuf = new StringBuilder();
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
     private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile String activeRequestId = "";
     private volatile String activeBaseUrl = "";
@@ -58,15 +66,17 @@ public class SetupActivity extends AppCompatActivity {
             new ScanContract(),
             result -> {
                 if (result == null || result.getContents() == null || result.getContents().trim().isEmpty()) {
+                    appendFeed("▸ Scanner closed — no QR read.");
                     return;
                 }
                 List<String> candidates = extractCandidateUrls(result.getContents());
                 if (candidates.isEmpty()) {
+                    appendFeed("✕ Invalid QR — scan the Setup QR in PC Settings.");
                     Toast.makeText(this, "Invalid Setup QR — scan the Setup QR in PC Settings.", Toast.LENGTH_LONG).show();
                     return;
                 }
                 inputServerUrl.setText(candidates.get(0));
-                Toast.makeText(this, "QR scanned — sending permission request...", Toast.LENGTH_SHORT).show();
+                appendFeed("✓ QR decoded (" + candidates.size() + " URL" + (candidates.size() == 1 ? "" : "s") + ")");
                 sendAccessRequestWithCandidates(candidates);
             }
     );
@@ -79,7 +89,7 @@ public class SetupActivity extends AppCompatActivity {
         TextView setupTitle = findViewById(R.id.setupTitle);
         setupTitle.setText(BuildConfig.TOP_TITLE);
         TextView versionLabel = findViewById(R.id.versionLabel);
-        versionLabel.setText("v" + BuildConfig.VERSION_NAME + " · Scan Setup QR on PC, then approve access");
+        versionLabel.setText("v" + BuildConfig.VERSION_NAME + " · Scan Setup QR — connects automatically");
 
         inputServerUrl = findViewById(R.id.inputServerUrl);
         inputDeviceName = findViewById(R.id.inputDeviceName);
@@ -87,6 +97,8 @@ public class SetupActivity extends AppCompatActivity {
         btnRequestAccess = findViewById(R.id.btnRequestAccess);
         waitingBox = findViewById(R.id.waitingBox);
         waitingCodeTxt = findViewById(R.id.waitingCodeTxt);
+        liveFeedScroll = findViewById(R.id.liveFeedScroll);
+        liveFeedText = findViewById(R.id.liveFeedText);
         btnScanSetupQr.setBackgroundTintList(ColorStateList.valueOf(Color.parseColor(BuildConfig.THEME_HEX)));
 
         SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -96,17 +108,31 @@ public class SetupActivity extends AppCompatActivity {
         String existingName = prefs.getString(KEY_DEVICE, defaultName);
         inputDeviceName.setText(existingName);
 
+        appendFeed("▸ Ready (" + BuildConfig.APP_TYPE.toUpperCase() + " v" + BuildConfig.VERSION_NAME + ")");
+
         btnScanSetupQr.setOnClickListener(v -> launchSetupQrScanner());
         btnRequestAccess.setOnClickListener(v -> sendAccessRequest());
         findViewById(R.id.btnCancelRequest).setOnClickListener(v -> cancelPolling());
         findViewById(R.id.btnCheckUpdateSetup).setOnClickListener(v -> UpdateChecker.checkForUpdate(this, false));
     }
 
+    private void appendFeed(String msg) {
+        final String line = "[" + timeFmt.format(new Date()) + "] " + msg;
+        runOnUiThread(() -> {
+            if (feedBuf.length() > 0) feedBuf.append("\n");
+            feedBuf.append(line);
+            liveFeedText.setText(feedBuf.toString());
+            liveFeedScroll.post(() -> liveFeedScroll.fullScroll(View.FOCUS_DOWN));
+        });
+    }
+
     private void launchSetupQrScanner() {
+        appendFeed("▸ Opening square QR scanner...");
         ScanOptions options = new ScanOptions();
-        options.setPrompt("Scan Setup QR from PC Settings → Phone Apps");
+        options.setCaptureActivity(SquareCaptureActivity.class);
+        options.setPrompt("Align the Setup QR inside the square");
         options.setBeepEnabled(true);
-        options.setOrientationLocked(false);
+        options.setOrientationLocked(true);
         options.setDesiredBarcodeFormats(ScanOptions.QR_CODE);
         qrLauncher.launch(options);
     }
@@ -156,6 +182,7 @@ public class SetupActivity extends AppCompatActivity {
     private void sendAccessRequest() {
         final String baseUrl = normalizeBaseUrl(inputServerUrl.getText().toString());
         if (baseUrl.length() < 10) {
+            appendFeed("✕ Enter a valid URL or tap Scan Setup QR.");
             Toast.makeText(this, "Enter a valid Portal URL or scan Setup QR", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -168,7 +195,7 @@ public class SetupActivity extends AppCompatActivity {
         final String deviceName = inputDeviceName.getText().toString().trim();
         btnScanSetupQr.setEnabled(false);
         btnRequestAccess.setEnabled(false);
-        btnRequestAccess.setText("Sending request...");
+        btnRequestAccess.setText("Connecting...");
 
         final int timeoutMs = candidates.size() > 1 ? 5000 : 10000;
 
@@ -177,6 +204,7 @@ public class SetupActivity extends AppCompatActivity {
             String lastUrl = candidates.get(0);
             for (String baseUrl : candidates) {
                 lastUrl = baseUrl;
+                appendFeed("▸ Trying " + baseUrl + "...");
                 HttpURLConnection conn = null;
                 try {
                     conn = (HttpURLConnection) new URL(baseUrl + "/api/auth/device-request").openConnection();
@@ -201,16 +229,31 @@ public class SetupActivity extends AppCompatActivity {
                     JSONObject resp = new JSONObject(sb.toString());
                     if (code < 200 || code >= 300 || !resp.optBoolean("ok", false)) {
                         lastErr = resp.optString("error", "HTTP " + code);
+                        appendFeed("✕ " + baseUrl + " returned " + lastErr);
                         continue;
                     }
 
                     activeBaseUrl = baseUrl;
                     activeRequestId = resp.getString("requestId");
+                    final String status = resp.optString("status", "pending");
+                    final String token = resp.optString("token", "");
                     final String verifyCode = resp.optString("code", "--- ---");
                     final String matchedUrl = baseUrl;
                     SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
                     prefs.edit().putString(KEY_URL, matchedUrl).putString(KEY_DEVICE, deviceName).apply();
 
+                    if ("approved".equals(status)) {
+                        appendFeed("✓ Connected & auto-approved by portal!");
+                        appendFeed("▸ Saving session & opening " + BuildConfig.TOP_TITLE + "...");
+                        runOnUiThread(() -> {
+                            inputServerUrl.setText(matchedUrl);
+                            handler.postDelayed(() -> onApproved(matchedUrl, token), 450);
+                        });
+                        return;
+                    }
+
+                    appendFeed("✓ Request accepted (Code: " + verifyCode + ")");
+                    appendFeed("▸ Waiting for PC approval...");
                     runOnUiThread(() -> {
                         inputServerUrl.setText(matchedUrl);
                         waitingCodeTxt.setText("Code: " + verifyCode);
@@ -221,16 +264,18 @@ public class SetupActivity extends AppCompatActivity {
                     return;
                 } catch (Exception e) {
                     lastErr = e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName();
+                    appendFeed("✕ Unreachable: " + lastErr);
                 } finally {
                     if (conn != null) conn.disconnect();
                 }
             }
 
-            final String failMsg = "Request failed (" + lastUrl + "): " + lastErr;
+            final String failMsg = "Connection failed (" + lastUrl + "): " + lastErr;
+            appendFeed("✕ All URLs failed — check Wi-Fi & PC server.");
             runOnUiThread(() -> {
                 btnScanSetupQr.setEnabled(true);
                 btnRequestAccess.setEnabled(true);
-                btnRequestAccess.setText("Request Access from PC");
+                btnRequestAccess.setText("Connect to Portal");
                 Toast.makeText(SetupActivity.this, failMsg, Toast.LENGTH_LONG).show();
             });
         }).start();
@@ -253,6 +298,7 @@ public class SetupActivity extends AppCompatActivity {
                         conn.setReadTimeout(8000);
                         int code = conn.getResponseCode();
                         if (code == 404) {
+                            appendFeed("✕ Request expired. Scan QR again.");
                             runOnUiThread(() -> {
                                 cancelPolling();
                                 Toast.makeText(SetupActivity.this, "Request expired. Please try again.", Toast.LENGTH_LONG).show();
@@ -269,10 +315,12 @@ public class SetupActivity extends AppCompatActivity {
                             String st = d.optString("status", "pending");
                             if ("approved".equals(st)) {
                                 final String tok = d.optString("token", "");
+                                appendFeed("✓ Approved! Opening " + BuildConfig.TOP_TITLE + "...");
                                 runOnUiThread(() -> onApproved(baseUrl, tok));
                                 return;
                             }
                             if ("denied".equals(st)) {
+                                appendFeed("✕ Request denied on PC.");
                                 runOnUiThread(() -> {
                                     cancelPolling();
                                     Toast.makeText(SetupActivity.this, "Access request was denied on PC.", Toast.LENGTH_LONG).show();
@@ -319,7 +367,8 @@ public class SetupActivity extends AppCompatActivity {
         waitingBox.setVisibility(View.GONE);
         btnScanSetupQr.setEnabled(true);
         btnRequestAccess.setEnabled(true);
-        btnRequestAccess.setText("Request Access from PC");
+        btnRequestAccess.setText("Connect to Portal");
+        appendFeed("▸ Cancelled.");
     }
 
     @Override

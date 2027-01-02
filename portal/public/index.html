@@ -425,156 +425,300 @@
       <!-- HOME OVERVIEW PANEL (Cozy Phase 1) -->
       <section id="panel-home" class="hidden space-y-4"></section>
 
-      <!-- SETTINGS PANEL (Moved into sidebar menu right after Home) -->
-      <section id="panel-settings" class="hidden space-y-3">
-        <div id="settingsDrawer" class="bg-white border border-slate-200 rounded-xl p-4 shadow-soft space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-4 text-[11px]">
-          <label class="flex items-center gap-1.5 text-slate-700">
-            <span class="text-[10px] font-bold uppercase text-slate-500">Layout</span>
-            <select id="layoutModeSelect" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-semibold">
-              <option value="cozy">Cozy Sidebar (New)</option>
-              <option value="classic">Classic (Top Tabs)</option>
-            </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-slate-700">
-            <span class="text-[10px] font-bold uppercase text-slate-500">Sidebar</span>
-            <select id="sidebarModeSelect" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px] font-semibold">
-              <option value="fixed">Fixed (Pinned)</option>
-              <option value="moving">Moving (Slide-out)</option>
-            </select>
-          </label>
-          <div class="flex items-center gap-1.5">
-            <span class="text-[10px] font-bold uppercase text-slate-500">Outlook Account</span>
-            <code class="px-1.5 py-0.5 bg-white border border-slate-200 rounded text-indigo-700 font-semibold">seum16271@waltonbd.com</code>
-          </div>
-          <label class="flex items-center gap-1.5 text-slate-700">
-            <span class="text-[10px] font-bold uppercase text-slate-500">Overdue Dot &gt;</span>
-            <select id="overdueSelect" class="bg-white border border-slate-200 rounded px-1.5 py-0.5 text-[11px]">
-              <option value="12">12h</option>
-              <option value="24" selected>24h</option>
-              <option value="48">48h</option>
-            </select>
-          </label>
-          <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
-            <input id="autoCollapseToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-            <span>Single open channel per person</span>
-          </label>
-          <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
-            <input id="hideDoneToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
-            <span>Hide replied/done items</span>
-          </label>
-        </div>
-        <button id="btnResetDemo" class="text-[11px] text-rose-600 hover:text-rose-700 font-semibold">Reset Sample Data</button>
-      </div>
-      <!-- Oracle EBS Encrypted Credentials -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">Oracle EBS Login</span>
-        <input id="oraCredUser" type="text" placeholder="Employee ID (e.g. 16271)" class="w-36 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="oraCredPass" type="password" placeholder="Oracle password" class="w-40 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <button id="btnOraCredSave" type="button" class="px-2.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
-        <button id="btnOraCredClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
-        <span id="oraCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-      </div>
-      <!-- WEBS / Move Order Encrypted Credentials -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">WEBS (Move Order)</span>
-        <input id="websCredUser" type="text" placeholder="Employee ID (e.g. 16271)" class="w-36 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="websCredPass" type="password" placeholder="HRMS Password" class="w-40 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <button id="btnWebsCredSave" type="button" class="px-2.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
-        <button id="btnWebsCredClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
-        <span id="websCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-      </div>
-      <!-- WhatsApp Engine (Baileys — Exact @g.us vs @s.whatsapp.net, QR in Settings) -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">WhatsApp (Baileys)</span>
-        <button id="btnWpLink" type="button" class="px-2.5 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-semibold">Link WhatsApp (QR)</button>
-        <button id="btnWpLogout" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-[11px] font-semibold">Disconnect</button>
-        <span id="wpSettingsStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-        <div id="waQrBox" class="hidden w-full mt-1.5 flex items-center gap-3 bg-white border border-emerald-200 rounded-lg p-2">
-          <img id="waQrImg" alt="WhatsApp QR" class="w-40 h-40 rounded border border-slate-200 bg-white" />
-          <div class="text-[11px] text-slate-700 space-y-1">
-            <div class="font-bold text-emerald-800">Scan with WhatsApp on your phone</div>
-            <div>WhatsApp → Linked Devices → <strong>Link a Device</strong> → point camera here.</div>
-            <div class="text-[10px] text-slate-500">Session saves locally in <code>portal/data/baileys_auth/</code>. 100% exact Group (@g.us) vs 1:1 (@s.whatsapp.net).</div>
-          </div>
-        </div>
-      </div>
-      <!-- Gemini API Key (Pulse AI — encrypted locally) -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">Gemini API Key (Pulse)</span>
-        <input id="geminiCredKey" type="password" placeholder="AIza... (encrypted locally)" class="w-56 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <button id="btnGeminiCredSave" type="button" class="px-2.5 py-0.5 rounded bg-sage-600 hover:bg-sage-700 text-white font-semibold">Save Encrypted</button>
-        <button id="btnGeminiCredClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
-        <span id="geminiCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[10px] text-indigo-600 hover:underline font-medium">Get key ↗</a>
-      </div>
-      <!-- Mail (Exchange EWS Direct + Outlook COM Fallback) -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">Mail (Exchange EWS)</span>
-        <input id="mailCredServer" type="text" placeholder="https://webmail.waltonbd.com/EWS/Exchange.asmx" class="w-64 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="mailCredEmail" type="email" placeholder="seum16271@waltonbd.com" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="mailCredUser" type="text" placeholder="Username (optional on domain PC)" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="mailCredPass" type="password" placeholder="Password (optional on domain PC)" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <button id="btnMailCredSave" type="button" class="px-2.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
-        <button id="btnMailCredTest" type="button" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Test EWS</button>
-        <button id="btnMailCredClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
-        <span id="mailCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-      </div>
-      <!-- Cisco AnyConnect VPN (Encrypted Vault + Local vpncli.exe Control) -->
-      <div class="mt-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-[11px]">
-        <span class="text-[10px] font-bold uppercase text-slate-500">Cisco VPN</span>
-        <input id="vpnCredServer" type="text" placeholder="103.243.142.90" class="w-32 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="vpnCredBackup" type="text" placeholder="103.243.143.30 (backup)" class="w-36 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="vpnCredUser" type="text" placeholder="Seum16271" class="w-28 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <input id="vpnCredPass" type="password" placeholder="VPN password" class="w-32 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-        <button id="btnVpnCredSave" type="button" class="px-2.5 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
-        <button id="btnVpnConnect" type="button" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Connect</button>
-        <button id="btnVpnDisconnect" type="button" class="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Disconnect</button>
-        <button id="btnVpnRefresh" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">↻</button>
-        <span id="vpnCredStatus" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-      </div>
-      <!-- Phone App (Android APKs) & Push Device-Approval Access -->
-      <div class="mt-2 pt-2 border-t border-slate-200 space-y-2 text-[11px]">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="text-[10px] font-bold uppercase text-slate-500">Phone Apps &amp; Remote</span>
-          <input id="remotePinInput" type="password" inputmode="numeric" placeholder="Optional Remote PIN (4+ chars)" class="w-44 bg-white border border-slate-200 rounded px-2 py-0.5 text-[11px]" />
-          <button id="btnRemotePinSave" type="button" class="px-2.5 py-0.5 rounded bg-sage-600 hover:bg-sage-700 text-white font-semibold">Save PIN</button>
-          <button id="btnRemotePinClear" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Clear</button>
-          <button id="btnTunnelStart" type="button" class="px-2.5 py-0.5 rounded border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold">Start HTTPS Tunnel</button>
-          <button id="btnTunnelStop" type="button" class="hidden px-2 py-0.5 rounded border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Stop Tunnel</button>
-          <button id="btnDevReqRefresh" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">↻ Refresh Devices</button>
-          <span id="remoteStatusText" class="text-[10px] text-slate-500 font-medium">Checking...</span>
-        </div>
-        <div id="remoteUrlRow" class="hidden flex flex-wrap items-center gap-2 text-[10.5px]">
-          <span class="font-semibold text-slate-600">Access URL:</span>
-          <code id="remoteActiveUrl" class="px-2 py-0.5 rounded bg-white border border-slate-200 text-indigo-700 font-semibold select-all"></code>
-          <button id="btnCopyRemoteUrl" type="button" class="px-2 py-0.5 rounded border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 font-semibold">Copy</button>
-          <a id="remoteApkLink" href="/api/remote/apk" class="px-2 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Download Walton ERP APK</a>
-          <a id="remotePulseApkLink" href="/api/remote/pulse-apk" class="px-2 py-0.5 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">Download Pulse AI APK</a>
-        </div>
-        <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
-          <div class="rounded-lg border border-indigo-200 bg-indigo-50/40 p-2.5 flex items-start gap-2.5">
-            <img id="phoneSetupQrImg" alt="Phone Setup QR" class="w-28 h-28 rounded border border-indigo-200 bg-white shrink-0" />
-            <div class="min-w-0 space-y-1">
-              <div class="text-[10.5px] font-bold text-indigo-900">1. Scan Setup QR on Phone</div>
-              <div class="text-[10px] text-slate-600 leading-snug">Open <strong>Walton ERP</strong> or <strong>Pulse AI</strong> → tap <strong>Scan Setup QR</strong>. It fills your PC URL and sends a permission request here.</div>
-              <div id="phoneSetupQrUrls" class="text-[9.5px] font-mono text-indigo-700 break-all"></div>
+      <!-- SETTINGS PANEL (Clean 2-Column Card Grid with Prominent Balanced Borders) -->
+      <section id="panel-settings" class="hidden space-y-4">
+        <div id="settingsDrawer" class="space-y-4">
+          <!-- Row 1: Appearance & Preferences + Cisco VPN -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            <!-- Card: Appearance & Preferences -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex items-start justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">Appearance &amp; Preferences</h3>
+                    <p class="text-[11px] text-slate-500">Portal layout, sidebar mode, and display defaults.</p>
+                  </div>
+                  <button id="btnResetDemo" type="button" class="text-[10.5px] text-rose-600 hover:text-rose-700 font-semibold shrink-0">Reset Demo</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[11px]">
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Layout</span>
+                    <select id="layoutModeSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold focus:outline-none focus:bg-white focus:border-indigo-500">
+                      <option value="cozy">Cozy Sidebar (New)</option>
+                      <option value="classic">Classic (Top Tabs)</option>
+                    </select>
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Sidebar</span>
+                    <select id="sidebarModeSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] font-semibold focus:outline-none focus:bg-white focus:border-indigo-500">
+                      <option value="fixed">Fixed (Pinned)</option>
+                      <option value="moving">Moving (Slide-out)</option>
+                    </select>
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Overdue Dot &gt;</span>
+                    <select id="overdueSelect" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500">
+                      <option value="12">12 hours</option>
+                      <option value="24" selected>24 hours</option>
+                      <option value="48">48 hours</option>
+                    </select>
+                  </label>
+                  <div class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Outlook Account</span>
+                    <code class="block px-2.5 py-1.5 bg-indigo-50/70 border border-indigo-200 rounded-lg text-[11px] text-indigo-800 font-semibold truncate">seum16271@waltonbd.com</code>
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-4 pt-2.5 border-t border-slate-200 text-[11px]">
+                <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                  <input id="autoCollapseToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Single open channel per person</span>
+                </label>
+                <label class="flex items-center gap-1.5 text-slate-700 cursor-pointer">
+                  <input id="hideDoneToggle" type="checkbox" checked class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500" />
+                  <span>Hide replied / done items</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Card: Cisco AnyConnect VPN -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex items-start justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">Cisco AnyConnect VPN</h3>
+                    <p class="text-[11px] text-slate-500">Auto-connects during HRMS, Oracle, GA &amp; Mail sync.</p>
+                  </div>
+                  <button id="btnVpnRefresh" type="button" class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-600 text-[11px] font-semibold">↻</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Primary Server</span>
+                    <input id="vpnCredServer" type="text" placeholder="103.243.142.90" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Backup Server</span>
+                    <input id="vpnCredBackup" type="text" placeholder="103.243.143.30" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Username</span>
+                    <input id="vpnCredUser" type="text" placeholder="Seum16271" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Password</span>
+                    <input id="vpnCredPass" type="password" placeholder="VPN password" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                </div>
+              </div>
+              <div class="space-y-2 pt-2.5 border-t border-slate-200">
+                <div class="flex flex-wrap items-center gap-2 text-[11px]">
+                  <button id="btnVpnCredSave" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
+                  <button id="btnVpnConnect" type="button" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Connect</button>
+                  <button id="btnVpnDisconnect" type="button" class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Disconnect</button>
+                </div>
+                <div id="vpnCredStatus" class="text-[10.5px] text-slate-500 font-medium">Checking...</div>
+              </div>
             </div>
           </div>
-          <div class="rounded-lg border border-amber-200 bg-amber-50/50 p-2.5 space-y-1.5">
-            <div class="flex items-center justify-between">
-              <span class="text-[10.5px] font-bold text-amber-900">Pending Phone Access Requests (<span id="pendingDevCount">0</span>)</span>
-              <span class="text-[9.5px] text-amber-700">2. Approve scanned or manual requests</span>
+
+          <!-- Row 2: ERP Logins (Oracle EBS + WEBS) -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            <!-- Card: Oracle EBS Login -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div class="pb-2.5 mb-3 border-b border-slate-200">
+                  <h3 class="text-sm font-bold text-slate-900">Oracle EBS Login</h3>
+                  <p class="text-[11px] text-slate-500">Encrypted locally with Windows DPAPI.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Employee ID</span>
+                    <input id="oraCredUser" type="text" placeholder="e.g. 16271" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Oracle Password</span>
+                    <input id="oraCredPass" type="password" placeholder="Oracle password" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200 text-[11px]">
+                <div class="flex items-center gap-2">
+                  <button id="btnOraCredSave" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
+                  <button id="btnOraCredClear" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Clear</button>
+                </div>
+                <span id="oraCredStatus" class="text-[10.5px] text-slate-500 font-medium">Checking...</span>
+              </div>
             </div>
-            <div id="pendingDevList" class="space-y-1.5 text-[11px] text-slate-500">No pending requests.</div>
+
+            <!-- Card: WEBS (Move Order) -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div class="pb-2.5 mb-3 border-b border-slate-200">
+                  <h3 class="text-sm font-bold text-slate-900">WEBS (Move Order &amp; HRMS)</h3>
+                  <p class="text-[11px] text-slate-500">Used for automated Move Order, GA, Discount &amp; HRMS sync.</p>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px]">
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Employee ID</span>
+                    <input id="websCredUser" type="text" placeholder="e.g. 16271" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                  <label class="space-y-1">
+                    <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">HRMS Password</span>
+                    <input id="websCredPass" type="password" placeholder="HRMS password" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                  </label>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200 text-[11px]">
+                <div class="flex items-center gap-2">
+                  <button id="btnWebsCredSave" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
+                  <button id="btnWebsCredClear" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Clear</button>
+                </div>
+                <span id="websCredStatus" class="text-[10.5px] text-slate-500 font-medium">Checking...</span>
+              </div>
+            </div>
           </div>
-          <div class="rounded-lg border border-emerald-200 bg-emerald-50/40 p-2.5 space-y-1.5">
-            <div class="text-[10.5px] font-bold text-emerald-900">Approved Devices (<span id="approvedDevCount">0</span>)</div>
-            <div id="approvedDevList" class="space-y-1.5 text-[11px] text-slate-500">No approved devices yet.</div>
+
+          <!-- Row 3: Messaging & AI (WhatsApp + Gemini AI) -->
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
+            <!-- Card: WhatsApp (Baileys) -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div class="pb-2.5 border-b border-slate-200">
+                <h3 class="text-sm font-bold text-slate-900">WhatsApp (Baileys Engine)</h3>
+                <p class="text-[11px] text-slate-500">Exact Group (@g.us) vs 1:1 (@s.whatsapp.net) sync saved locally.</p>
+              </div>
+              <div class="space-y-2.5 text-[11px]">
+                <div id="wpSettingsStatus" class="text-[11px] text-slate-600 font-medium">Checking...</div>
+                <div id="waQrBox" class="hidden flex items-center gap-3 bg-slate-50 border border-emerald-300 rounded-xl p-2.5">
+                  <img id="waQrImg" alt="WhatsApp QR" class="w-36 h-36 rounded-lg border border-slate-300 bg-white shrink-0" />
+                  <div class="text-[11px] text-slate-700 space-y-1">
+                    <div class="font-bold text-emerald-800">Scan with WhatsApp on your phone</div>
+                    <div>WhatsApp → Linked Devices → <strong>Link a Device</strong> → point camera here.</div>
+                    <div class="text-[10px] text-slate-500">Saved locally in <code>portal/data/baileys_auth/</code>.</div>
+                  </div>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 pt-2.5 border-t border-slate-200 text-[11px]">
+                <button id="btnWpLink" type="button" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Link WhatsApp (QR)</button>
+                <button id="btnWpLogout" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Disconnect</button>
+              </div>
+            </div>
+
+            <!-- Card: Gemini API Key (Pulse AI) -->
+            <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm flex flex-col justify-between space-y-3">
+              <div>
+                <div class="flex items-start justify-between gap-2 pb-2.5 mb-3 border-b border-slate-200">
+                  <div>
+                    <h3 class="text-sm font-bold text-slate-900">Gemini API Key (Pulse AI)</h3>
+                    <p class="text-[11px] text-slate-500">Powers Pulse AI chat and Follow-Up AI checks.</p>
+                  </div>
+                  <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" class="text-[10.5px] text-indigo-600 hover:underline font-semibold shrink-0">Get key ↗</a>
+                </div>
+                <label class="block space-y-1 text-[11px]">
+                  <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">API Key</span>
+                  <input id="geminiCredKey" type="password" placeholder="AIza... (encrypted locally)" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2 pt-2.5 border-t border-slate-200 text-[11px]">
+                <div class="flex items-center gap-2">
+                  <button id="btnGeminiCredSave" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white font-semibold">Save Encrypted</button>
+                  <button id="btnGeminiCredClear" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Clear</button>
+                </div>
+                <span id="geminiCredStatus" class="text-[10.5px] text-slate-500 font-medium">Checking...</span>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
+
+          <!-- Row 4: Full-Width Card — Mail (Exchange EWS) -->
+          <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-200">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Mail (Exchange EWS)</h3>
+                <p class="text-[11px] text-slate-500">Direct Exchange Web Services with Outlook COM fallback.</p>
+              </div>
+              <span id="mailCredStatus" class="text-[10.5px] text-slate-500 font-medium">Checking...</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-[11px]">
+              <label class="space-y-1 lg:col-span-2">
+                <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">EWS Server URL</span>
+                <input id="mailCredServer" type="text" placeholder="https://webmail.waltonbd.com/EWS/Exchange.asmx" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Email</span>
+                <input id="mailCredEmail" type="email" placeholder="seum16271@waltonbd.com" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+              </label>
+              <label class="space-y-1">
+                <span class="block text-[10px] font-bold uppercase tracking-wide text-slate-500">Username (optional)</span>
+                <input id="mailCredUser" type="text" placeholder="Domain PC auto-auth" class="w-full bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+              </label>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-200 text-[11px]">
+              <input id="mailCredPass" type="password" placeholder="Password (optional on domain PC)" class="w-56 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+              <button id="btnMailCredSave" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Save Encrypted</button>
+              <button id="btnMailCredTest" type="button" class="px-3 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Test EWS</button>
+              <button id="btnMailCredClear" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Clear</button>
+            </div>
+          </div>
+
+          <!-- Row 5: Full-Width Card — Phone Apps, Setup QR, Auto-Approved Devices & Live Feed -->
+          <div class="bg-white border border-slate-300 rounded-xl p-4 shadow-sm space-y-3">
+            <div class="flex flex-wrap items-start justify-between gap-2 pb-2.5 border-b border-slate-200">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900">Phone Apps, Setup QR &amp; Remote Access</h3>
+                <p class="text-[11px] text-slate-500">LAN &amp; Setup QR scans are <strong>auto-approved by default</strong>. External Tunnel stays protected.</p>
+              </div>
+              <span id="remoteStatusText" class="text-[10.5px] text-slate-500 font-medium">Checking...</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2 text-[11px]">
+              <input id="remotePinInput" type="password" inputmode="numeric" placeholder="Optional External Tunnel PIN (4+)" class="w-52 bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:bg-white focus:border-indigo-500" />
+              <button id="btnRemotePinSave" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white font-semibold">Save PIN</button>
+              <button id="btnRemotePinClear" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">Clear</button>
+              <button id="btnTunnelStart" type="button" class="px-3 py-1.5 rounded-lg border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-800 font-semibold">Start HTTPS Tunnel</button>
+              <button id="btnTunnelStop" type="button" class="hidden px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold">Stop Tunnel</button>
+              <button id="btnDevReqRefresh" type="button" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold">↻ Refresh Devices</button>
+            </div>
+
+            <div id="remoteUrlRow" class="hidden flex flex-wrap items-center gap-2 text-[10.5px] bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+              <span class="font-semibold text-slate-600">Access URL:</span>
+              <code id="remoteActiveUrl" class="px-2 py-0.5 rounded bg-white border border-slate-300 text-indigo-700 font-semibold select-all"></code>
+              <button id="btnCopyRemoteUrl" type="button" class="px-2.5 py-0.5 rounded border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold">Copy</button>
+              <a id="remoteApkLink" href="/api/remote/apk" class="px-2.5 py-0.5 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-semibold">Download Walton ERP APK</a>
+              <a id="remotePulseApkLink" href="/api/remote/pulse-apk" class="px-2.5 py-0.5 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">Download Pulse AI APK</a>
+            </div>
+
+            <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+              <div class="rounded-xl border border-indigo-300 bg-indigo-50/40 p-3 flex items-start gap-3">
+                <img id="phoneSetupQrImg" alt="Phone Setup QR" class="w-28 h-28 rounded-lg border border-indigo-300 bg-white shrink-0" />
+                <div class="min-w-0 space-y-1">
+                  <div class="text-[11px] font-bold text-indigo-900">1. Scan Setup QR</div>
+                  <div class="text-[10.5px] text-slate-600 leading-snug">Open <strong>Walton ERP</strong> or <strong>Pulse AI</strong> → tap <strong>Scan Setup QR</strong>. Auto-approved on arrival.</div>
+                  <div id="phoneSetupQrUrls" class="text-[9.5px] font-mono text-indigo-700 break-all"></div>
+                </div>
+              </div>
+              <div class="rounded-xl border border-slate-300 bg-slate-50/60 p-3 space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-slate-800">Pending Requests (<span id="pendingDevCount">0</span>)</span>
+                  <span class="text-[9.5px] text-emerald-700 font-semibold">Auto-approved by default</span>
+                </div>
+                <div id="pendingDevList" class="space-y-1.5 text-[11px] text-slate-500">No pending requests.</div>
+              </div>
+              <div class="rounded-xl border border-emerald-300 bg-emerald-50/40 p-3 space-y-1.5">
+                <div class="text-[11px] font-bold text-emerald-900">Approved Devices (<span id="approvedDevCount">0</span>)</div>
+                <div id="approvedDevList" class="space-y-1.5 text-[11px] text-slate-500">No approved devices yet.</div>
+              </div>
+            </div>
+
+            <!-- Live Connection Progress Feed (Desktop App) -->
+            <div class="rounded-xl border border-slate-800 bg-slate-950 text-emerald-300 p-3 space-y-1.5">
+              <div class="flex items-center justify-between text-[10px]">
+                <span class="font-bold uppercase tracking-wider text-emerald-400">● Live Connection Feed (QR &amp; Phone Events)</span>
+                <span id="phoneLiveFeedStatus" class="font-mono text-slate-400">Connecting...</span>
+              </div>
+              <div id="phoneLiveFeed" class="font-mono text-[10.5px] leading-relaxed max-h-32 overflow-y-auto space-y-0.5 text-emerald-200">
+                <div class="text-slate-500">Waiting for QR scan or phone connection events...</div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -10462,6 +10606,42 @@
       } catch {}
       loadPhoneSetupQr();
     }
+
+    // Live Connection Progress Feed inside Settings -> Phone Apps & Remote
+    (function initPhoneLiveFeed() {
+      const feedEl = document.getElementById("phoneLiveFeed");
+      const stEl = document.getElementById("phoneLiveFeedStatus");
+      if (!feedEl) return;
+      const lines = [];
+      const append = (entry) => {
+        const msgText = entry && (entry.text || entry.msg);
+        if (!msgText) return;
+        const mod = String(entry.mod || "").toUpperCase();
+        if (mod !== "REMOTE" && mod !== "VPN" && !/phone|qr|device|approved|revoked/i.test(String(msgText))) return;
+        const ts = entry.time || (entry.ts ? new Date(entry.ts).toLocaleTimeString([], { hour12: false }) : "");
+        const icon = entry.level === "ok" ? "✓" : (entry.level === "err" ? "✕" : (entry.level === "warn" ? "!" : "▸"));
+        const cls = entry.level === "ok" ? "text-emerald-300" : (entry.level === "err" ? "text-rose-400" : (entry.level === "warn" ? "text-amber-300" : "text-sky-300"));
+        lines.push(`<div class="${cls}"><span class="text-slate-500">[${escapeHtml(ts)}]</span> ${icon} <span class="text-slate-400">[${escapeHtml(mod || "REMOTE")}]</span> ${escapeHtml(msgText)}</div>`);
+        if (lines.length > 40) lines.shift();
+        feedEl.innerHTML = lines.join("");
+        feedEl.scrollTop = feedEl.scrollHeight;
+        if (/approved|revoked|request/i.test(String(msgText)) && typeof loadDeviceRequests === "function") {
+          loadDeviceRequests();
+        }
+      };
+      fetch("/api/logs", { cache: "no-store" })
+        .then(r => r.json())
+        .then(d => { if (Array.isArray(d.logs)) d.logs.forEach(append); })
+        .catch(() => {});
+      try {
+        const es = new EventSource("/api/logs/stream");
+        es.onopen = () => { if (stEl) { stEl.textContent = "LIVE"; stEl.className = "font-mono text-emerald-400 font-bold"; } };
+        es.onerror = () => { if (stEl) { stEl.textContent = "Reconnecting..."; stEl.className = "font-mono text-amber-400"; } };
+        es.onmessage = (ev) => {
+          try { append(JSON.parse(ev.data)); } catch {}
+        };
+      } catch {}
+    })();
 
     document.getElementById("vpnHeaderBadge")?.addEventListener("click", () => {
       state.activeTab = "settings";

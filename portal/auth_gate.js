@@ -45,6 +45,23 @@ function isLocalRequest(req) {
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
 }
 
+function isPrivateLanRequest(req) {
+  // Proxy / Cloudflare headers mean external internet traffic — NEVER treat as LAN
+  if (req.headers["cf-connecting-ip"] || req.headers["cf-ray"] || req.headers["x-forwarded-for"]) {
+    return false;
+  }
+  const raw = String(req.socket?.remoteAddress || "").trim().replace(/^::ffff:/, "");
+  if (raw === "127.0.0.1" || raw === "::1") return true;
+  if (/^10\./.test(raw)) return true;
+  if (/^192\.168\./.test(raw)) return true;
+  const m = raw.match(/^172\.(\d{1,2})\./);
+  if (m) {
+    const second = Number(m[1]);
+    if (second >= 16 && second <= 31) return true;
+  }
+  return false;
+}
+
 function parseCookies(req) {
   const out = {};
   const raw = String(req.headers.cookie || "");
@@ -334,32 +351,42 @@ function renderPinLoginPage(errorMsg = "") {
     <p>Enter your Remote Access PIN to unlock your portal from this device.</p>
     ${errHtml}
     <form id="f">
+      <div id="errBox" style="display:none;margin-bottom:10px;padding:8px 10px;border-radius:8px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12px;"></div>
       <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="••••••" autofocus required />
       <button type="submit" id="btn">Unlock Portal</button>
     </form>
-    <div class="foot">Protected remote access · Or scan Pair QR on PC</div>
+    <div class="foot">Protected remote access · Or scan Setup QR on PC</div>
   </div>
   <script>
     document.getElementById('f').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn');
+      const errBox = document.getElementById('errBox');
+      errBox.style.display = 'none';
       btn.disabled = true; btn.textContent = 'Checking...';
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 10000);
       try {
         const r = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: document.getElementById('pin').value })
+          body: JSON.stringify({ pin: document.getElementById('pin').value }),
+          signal: ctrl.signal
         });
         const d = await r.json().catch(() => ({}));
         if (!r.ok || !d.ok) {
-          alert(d.error || 'Invalid PIN');
+          errBox.textContent = d.error || 'Invalid PIN';
+          errBox.style.display = 'block';
           btn.disabled = false; btn.textContent = 'Unlock Portal';
           return;
         }
         window.location.href = '/';
       } catch (err) {
-        alert('Connection failed');
+        errBox.textContent = err.name === 'AbortError' ? 'Request timed out — please retry.' : 'Connection failed.';
+        errBox.style.display = 'block';
         btn.disabled = false; btn.textContent = 'Unlock Portal';
+      } finally {
+        clearTimeout(timer);
       }
     });
   </script>
@@ -388,14 +415,16 @@ function enforceRemoteAuth(req, res, url) {
   }
 
   const local = isLocalRequest(req);
-  // Allow APK download when local OR with valid pairing token OR authenticated session
+  const lan = isPrivateLanRequest(req);
+  // Allow APK download when local/LAN OR with valid pairing token OR authenticated session
   if (p === "/api/remote/apk" || p === "/api/remote/pulse-apk") {
     const pairTok = url.searchParams.get("token");
-    if (local || isAuthenticated(req) || peekPairingToken(pairTok)) return true;
+    if (local || lan || isAuthenticated(req) || peekPairingToken(pairTok)) return true;
   }
 
   const authStatus = getRemoteAuthStatus();
-  if (local && !authStatus.requireLocally) return true;
+  // Localhost and private office/home LAN are approved by default (external Tunnel stays PIN/device protected)
+  if ((local || lan) && !authStatus.requireLocally) return true;
 
   if (!local && !authStatus.pinConfigured) {
     if (p.startsWith("/api/")) {
@@ -422,6 +451,7 @@ function enforceRemoteAuth(req, res, url) {
 
 module.exports = {
   isLocalRequest,
+  isPrivateLanRequest,
   isAuthenticated,
   getClientIp,
   buildSessionCookieHeader,
