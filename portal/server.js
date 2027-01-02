@@ -2013,12 +2013,18 @@ const server = http.createServer(async (req, res) => {
       if (!res.writableEnded) ac.abort();
     });
 
+    // Keep mobile WebView / proxies alive during Gemini calls & tool execution
+    const heartbeat = setInterval(() => {
+      if (res.writableEnded || res.destroyed) return;
+      res.write(`: ping\n\n`);
+    }, 5000);
+
     try {
       await streamPulseReply({
         chatId: body.chatId,
         prompt: body.prompt,
         attachments: body.attachments,
-        modelKey: body.modelKey,
+        modelKey: body.modelKey || body.model,
         tone: body.tone,
         erpContextEnabled: body.erpContextEnabled,
         customInstructions: body.customInstructions,
@@ -2029,6 +2035,7 @@ const server = http.createServer(async (req, res) => {
     } catch (err) {
       sendSse({ type: "error", error: err?.message || "Gemini request failed." });
     } finally {
+      clearInterval(heartbeat);
       if (!res.writableEnded) res.end();
     }
     return;

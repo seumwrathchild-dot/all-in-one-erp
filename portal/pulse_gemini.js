@@ -702,6 +702,20 @@ async function streamPulseReply({
     return /\b429\b|rate\s*limit|resource_exhausted|quota/i.test(msg);
   };
 
+  const isRecoverableErr = (err) => {
+    const msg = String(err?.message || err || "");
+    return /\b429\b|\b5\d\d\b|rate\s*limit|resource_exhausted|quota|timeout|timed?\s*out|network|fetch failed|econnreset|socket hang up|tool|function_result|not found|404|unavailable/i.test(msg);
+  };
+
+  const withTimeout = (promise, ms, label = "Gemini request") =>
+    new Promise((resolve, reject) => {
+      const t = setTimeout(() => reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`)), ms);
+      promise.then(
+        (v) => { clearTimeout(t); resolve(v); },
+        (e) => { clearTimeout(t); reject(e); }
+      );
+    });
+
   const buildUserInputStep = () => {
     const blocks = buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs));
     return {
@@ -716,17 +730,21 @@ async function streamPulseReply({
   let finalText = "";
   let lastInteractionId = null;
 
-  const runToolLoop = async (mId, genCfg) => {
+  const runToolLoop = async (mId, genCfg, timeoutMs = 15000) => {
     for (let round = 0; round < 6; round++) {
       if (signal?.aborted) break;
-      const resp = await ai.interactions.create({
-        model: mId,
-        input: stepsHistory,
-        system_instruction,
-        tools: PULSE_TOOL_DECLARATIONS,
-        ...(genCfg ? { generation_config: genCfg } : {}),
-        store: false,
-      });
+      const resp = await withTimeout(
+        ai.interactions.create({
+          model: mId,
+          input: stepsHistory,
+          system_instruction,
+          tools: PULSE_TOOL_DECLARATIONS,
+          ...(genCfg ? { generation_config: genCfg } : {}),
+          store: false,
+        }),
+        timeoutMs,
+        `Model ${mId}`
+      );
       if (resp?.id) lastInteractionId = resp.id;
       const respSteps = Array.isArray(resp?.steps) ? resp.steps : [];
       if (respSteps.length) stepsHistory.push(...respSteps);
@@ -760,12 +778,13 @@ async function streamPulseReply({
   };
 
   try {
-    await runToolLoop(activeModelId, activeGenConfig);
+    // Use a tighter timeout on non-fast models so hangs auto-fallback swiftly
+    const primaryTimeout = activeModelId === "gemini-3.5-flash-lite" ? 20000 : 8000;
+    await runToolLoop(activeModelId, activeGenConfig, primaryTimeout);
   } catch (err) {
     if (signal?.aborted) throw err;
-    if (isRateLimitErr(err) || /tool|function_result|not found|404/i.test(String(err?.message || ""))) {
-      const fbKey = activeModelId === "gemini-helium" ? "fast" : "balanced";
-      const fbMeta = PULSE_MODELS[fbKey];
+    if (isRecoverableErr(err) && activeModelId !== "gemini-3.5-flash-lite") {
+      const fbMeta = PULSE_MODELS.fast;
       activeModelId = fbMeta.id;
       activeModelLabel = `${fbMeta.label} (auto-fallback)`;
       activeGenConfig = fbMeta.generation_config || null;
@@ -780,8 +799,8 @@ async function streamPulseReply({
         contextSources: useErp ? erp.sources : [],
       });
       stepsHistory = [buildUserInputStep()];
-      if (isRateLimitErr(err)) {
-        await runToolLoop(activeModelId, activeGenConfig);
+      if (isRateLimitErr(err) || /timeout|timed?\s*out|network|fetch failed|econnreset|socket hang up|5\d\d|unavailable/i.test(String(err?.message || ""))) {
+        await runToolLoop(activeModelId, activeGenConfig, 25000);
       } else {
         const streamRes = await runGeminiStream(
           ai,
@@ -796,6 +815,20 @@ async function streamPulseReply({
         );
         finalText = streamRes.fullText || "";
       }
+    } else if (isRecoverableErr(err)) {
+      // Last-resort non-tool plain reply on fast model
+      const streamRes = await runGeminiStream(
+        ai,
+        {
+          model: "gemini-3.5-flash-lite",
+          input: buildContentBlocks(userPrompt, attachments, buildHistoryPrefix(priorMsgs)),
+          system_instruction,
+          store: false,
+        },
+        signal,
+        emitDelta
+      );
+      finalText = streamRes.fullText || "";
     } else {
       throw err;
     }
