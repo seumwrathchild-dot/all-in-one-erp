@@ -1338,14 +1338,39 @@ function normalizeWaTargetJid(jidOrPhone) {
   return `${digits}@s.whatsapp.net`;
 }
 
+function getWaTargetCandidates(jidOrPhone) {
+  const target = normalizeWaTargetJid(jidOrPhone);
+  const candidates = [target];
+  if (target.endsWith("@s.whatsapp.net")) {
+    const pn = normPhone(target);
+    for (const [lid, mappedPn] of Object.entries(store.lidToPhone || {})) {
+      if (normPhone(mappedPn) === pn && lid && /^\d+$/.test(lid)) {
+        candidates.push(`${lid}@lid`);
+        break;
+      }
+    }
+  }
+  return { target, candidates };
+}
+
 async function sendWaText(jidOrPhone, text) {
   const cleanText = String(text || "").trim();
   if (!cleanText) throw new Error("Message text is empty.");
   if (!sock || !status.connected) {
     throw new Error("WhatsApp (Baileys) is not connected right now.");
   }
-  const target = normalizeWaTargetJid(jidOrPhone);
-  const sent = await sock.sendMessage(target, { text: cleanText });
+  const { target, candidates } = getWaTargetCandidates(jidOrPhone);
+  let sent = null;
+  let lastErr = null;
+  for (const cand of candidates) {
+    try {
+      sent = await sock.sendMessage(cand, { text: cleanText });
+      break;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  if (!sent) throw lastErr || new Error("WhatsApp send failed.");
   const tsSec = Math.floor(Date.now() / 1000);
   try {
     if (!store.chats) store.chats = {};
@@ -1388,7 +1413,7 @@ async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
   if (!sock || !status.connected) {
     throw new Error("WhatsApp (Baileys) is not connected right now.");
   }
-  const target = normalizeWaTargetJid(jidOrPhone);
+  const { target, candidates: targetCandidates } = getWaTargetCandidates(jidOrPhone);
   const rawStr = String(imageBase64 || "").trim();
   const isPng = /^data:image\/png/i.test(rawStr);
   const cleanB64 = rawStr.replace(/^data:image\/[a-zA-Z+]+;base64,/, "").trim();
@@ -1398,31 +1423,34 @@ async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
   const mimetype = (isPng || isPngMagic) ? "image/png" : "image/jpeg";
   const ext = mimetype === "image/png" ? "png" : "jpg";
   const cleanCaption = String(caption || "").trim();
-  let sent;
-  let sendMode = "image";
-  try {
-    sent = await sock.sendMessage(target, {
-      image: buf,
-      mimetype,
-      caption: cleanCaption,
-    });
-  } catch (imgErr) {
-    console.error("[WA sendWaImage] image send failed, retrying as document:", imgErr?.message || imgErr, imgErr?.output?.payload || "");
+  let sent = null;
+  let actualTarget = target;
+  const errors = [];
+  for (const cand of targetCandidates) {
     try {
-      sendMode = "document";
-      sent = await sock.sendMessage(target, {
+      sent = await sock.sendMessage(cand, { image: buf, mimetype, caption: cleanCaption });
+      actualTarget = cand;
+      break;
+    } catch (imgErr) {
+      console.error(`[WA sendWaImage] image failed (${cand}):`, imgErr?.stack || imgErr);
+      errors.push(`image(${cand}): ${imgErr?.message || imgErr}`);
+    }
+    try {
+      sent = await sock.sendMessage(cand, {
         document: buf,
         mimetype,
         fileName: `followup-reminder.${ext}`,
         caption: cleanCaption,
       });
+      actualTarget = cand;
+      break;
     } catch (docErr) {
-      const d1 = imgErr?.output?.payload?.message || imgErr?.message || String(imgErr);
-      const d2 = docErr?.output?.payload?.message || docErr?.message || String(docErr);
-      const wrapped = new Error(`image: ${d1} | doc: ${d2} [to=${target}, mime=${mimetype}, bytes=${buf.length}]`);
-      wrapped.cause = docErr;
-      throw wrapped;
+      console.error(`[WA sendWaImage] doc failed (${cand}):`, docErr?.stack || docErr);
+      errors.push(`doc(${cand}): ${docErr?.message || docErr}`);
     }
+  }
+  if (!sent) {
+    throw new Error(`${errors.join(" | ")} [mime=${mimetype}, bytes=${buf.length}]`);
   }
   const tsSec = Math.floor(Date.now() / 1000);
   try {
