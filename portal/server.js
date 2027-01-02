@@ -89,6 +89,7 @@ const {
   resolveAndGetMediaFile,
   refreshGroupParticipantMaps,
   sendWaText,
+  sendWaImage,
   autoResumeIfLinked,
 } = require("./whatsapp_baileys");
 const {
@@ -1297,6 +1298,16 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, out);
     } catch (err) {
       return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp send failed." });
+    }
+  }
+  if (url.pathname === "/api/others/wp/send-image" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req, 15_000_000);
+      const out = await sendWaImage(body.jid || body.phone || "", body.imageBase64 || body.image || "", body.caption || "");
+      logWork("WP", "write", `Sent Poke screenshot to ${out.jid}: "${(out.caption || "").slice(0, 60)}"`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp image send failed." });
     }
   }
   if (url.pathname === "/api/others/wp/close" && req.method === "POST") {

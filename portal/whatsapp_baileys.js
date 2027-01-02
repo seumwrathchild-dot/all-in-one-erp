@@ -406,9 +406,12 @@ function resolvePersonNameOnly(jid, fallback = "") {
 
 function formatGroupSender(rawSender, senderJid, groupJid) {
   if (senderJid && !isGroupJid(senderJid)) {
-    return resolvePersonNameOnly(senderJid, rawSender) || store.groupNames[groupJid] || "Member";
+    return resolvePersonNameOnly(senderJid, rawSender) || "Group member";
   }
-  return stripGroupIdSuffix(rawSender) || store.groupNames[groupJid] || "Member";
+  const clean = stripGroupIdSuffix(rawSender);
+  const gname = String(store.groupNames[groupJid] || "").trim().toLowerCase();
+  if (!clean || (gname && clean.toLowerCase() === gname)) return "Group member";
+  return clean;
 }
 
 function getOwnIdentifiers() {
@@ -1356,6 +1359,64 @@ async function sendWaText(jidOrPhone, text) {
   };
 }
 
+async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
+  if (!sock || !status.connected) {
+    throw new Error("WhatsApp (Baileys) is not connected right now.");
+  }
+  let target = String(jidOrPhone || "").trim();
+  if (!target) throw new Error("Missing WhatsApp recipient JID or phone number.");
+  if (!target.includes("@")) {
+    const digits = target.replace(/\D/g, "");
+    if (!digits) throw new Error("Invalid WhatsApp phone number.");
+    target = `${digits}@s.whatsapp.net`;
+  }
+  const cleanB64 = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z+]+;base64,/, "").trim();
+  if (!cleanB64) throw new Error("Screenshot image data is empty.");
+  const buf = Buffer.from(cleanB64, "base64");
+  const cleanCaption = String(caption || "").trim();
+  const sent = await sock.sendMessage(target, {
+    image: buf,
+    mimetype: "image/png",
+    caption: cleanCaption,
+  });
+  const tsSec = Math.floor(Date.now() / 1000);
+  try {
+    if (!store.chats) store.chats = {};
+    if (!store.chats[target]) {
+      store.chats[target] = {
+        jid: target,
+        isGroup: target.endsWith("@g.us"),
+        name: (store.groupNames || {})[target] || (store.contactNames || {})[target] || target.split("@")[0],
+        messages: [],
+      };
+    }
+    const msgObj = {
+      id: sent?.key?.id || `local-img-${Date.now()}`,
+      fromMe: true,
+      sender: "You",
+      text: cleanCaption ? `[Photo] ${cleanCaption}` : "[Photo]",
+      ts: tsSec,
+    };
+    const arr = Array.isArray(store.chats[target].messages) ? store.chats[target].messages : [];
+    arr.push(msgObj);
+    store.chats[target].messages = arr.slice(-80);
+    store.chats[target].lastMessage = msgObj.text;
+    store.chats[target].ts = tsSec;
+    store.chats[target].unread = false;
+    store.updatedAt = new Date().toISOString();
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(STORE_FILE, JSON.stringify(store, null, 2), "utf8");
+    writeOthersSnapshot();
+  } catch {}
+  return {
+    ok: true,
+    jid: target,
+    messageId: sent?.key?.id || "",
+    caption: cleanCaption,
+    ts: tsSec,
+  };
+}
+
 function autoResumeIfLinked() {
   if (hasBaileysAuth()) {
     startWaConnection().catch(() => {});
@@ -1376,5 +1437,6 @@ module.exports = {
   refreshGroupParticipantMaps,
   getStoreSnapshot,
   sendWaText,
+  sendWaImage,
   autoResumeIfLinked,
 };

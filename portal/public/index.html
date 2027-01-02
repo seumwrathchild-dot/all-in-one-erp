@@ -11097,7 +11097,7 @@
               ${item.postedWithoutQuote ? `<div class="px-2.5 py-1 rounded bg-amber-50 border border-amber-200 text-[10.5px] text-amber-800">Note: <strong>${escapeHtml(item.personName)}</strong> sent a message later in this group, but did <strong>not</strong> use the WhatsApp Reply/Quote option on this tagged message.</div>` : ''}
               <div class="p-2.5 rounded-lg bg-white border border-emerald-200 space-y-1.5">
                 <div class="text-xs text-slate-900 whitespace-pre-wrap break-words">${escapeHtml(item.text)}</div>
-                ${item.mediaUrl || item.thumbUrl ? `<img src="${escapeHtml(item.mediaUrl || item.thumbUrl)}" class="max-h-56 rounded border border-slate-200 cursor-pointer" onclick="window.open('${escapeHtml(item.mediaUrl || item.thumbUrl)}','_blank')" />` : ''}
+                ${item.mediaUrl || item.thumbUrl ? `<img src="${escapeHtml(item.mediaUrl || item.thumbUrl)}" data-thumb="${escapeHtml(item.thumbUrl || '')}" data-retried="0" alt="WhatsApp photo" class="max-h-56 rounded border border-slate-200 cursor-pointer bg-slate-50" onclick="window.open(this.src,'_blank')" onerror="if(this.dataset.retried==='0'){this.dataset.retried='1';this.src=this.src+(this.src.includes('?')?'&':'?')+'retry=1';}else if(this.dataset.thumb && this.src!==this.dataset.thumb){this.src=this.dataset.thumb;this.dataset.thumb='';}else{this.outerHTML='<div class=&quot;inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded bg-slate-100 border border-slate-200 text-[10.5px] text-slate-500&quot;>⚠ Photo unavailable or expired on WhatsApp</div>';}" />` : ''}
               </div>
               ${ctx.length ? `
                 <div class="rounded-lg border border-slate-200 bg-white p-2 max-h-60 overflow-auto space-y-1.5">
@@ -11239,7 +11239,18 @@
               </div>
             `);
           }
-          if (ai?.suggestedReply) {
+          if (item.channel === "wp") {
+            const pokeMsg = "এই ম্যাসেজের কোন রিপ্লাই দেন নাই।";
+            parts.push(`
+              <div class="p-1.5 rounded border border-amber-200 bg-amber-50/75 space-y-1">
+                <div class="flex items-center justify-between gap-1">
+                  <span class="text-[8.5px] font-bold uppercase text-amber-900">👉 Poke Reminder</span>
+                  <button type="button" data-fuact="poke-wp" data-item-key="${escapeHtml(item.itemKey)}" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[9px] font-semibold">👉 Poke + Screenshot</button>
+                </div>
+                <div class="text-[10px] text-slate-900 break-words">${escapeHtml(pokeMsg)}</div>
+              </div>
+            `);
+          } else if (ai?.suggestedReply) {
             parts.push(`
               <div class="p-1.5 rounded border border-violet-200 bg-violet-50/70 space-y-1">
                 <div class="flex items-center justify-between gap-1">
@@ -11254,6 +11265,17 @@
             `);
           }
           replyHtml = `<div class="space-y-1.5">${parts.join("")}</div>`;
+        } else if (item.channel === "wp" && (!ai || ai.status !== "fyi")) {
+          const pokeMsg = "এই ম্যাসেজের কোন রিপ্লাই দেন নাই।";
+          replyHtml = `
+            <div class="p-1.5 rounded border border-amber-200 bg-amber-50/75 space-y-1">
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[8.5px] font-bold uppercase text-amber-900">👉 Poke Reminder</span>
+                <button type="button" data-fuact="poke-wp" data-item-key="${escapeHtml(item.itemKey)}" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-700 text-white text-[9px] font-semibold">👉 Poke + Screenshot</button>
+              </div>
+              <div class="text-[10px] text-slate-900 break-words">${escapeHtml(pokeMsg)}</div>
+            </div>
+          `;
         } else if (ai && ai.status === "fyi") {
           replyHtml = `<span class="inline-block px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-semibold">No reply needed (FYI)</span>`;
         } else if (ai && ai.reason) {
@@ -11477,6 +11499,101 @@
       const act = actEl.dataset.fuact;
       const key = actEl.dataset.itemKey;
       if (act === "collapse") { state.fuOpenKey = null; state.fuReplyMode = null; renderFollowUp(); return; }
+      if (act === "poke-wp") {
+        const item = (state.fuItems || []).find(x => x.itemKey === key);
+        if (!item) return;
+        const pokeCaption = "এই ম্যাসেজের কোন রিপ্লাই দেন নাই।";
+        const targetJid = String(item.personWp || item.groupJid || "").trim();
+        const targetLabel = item.personWp ? `${item.personName} (${item.personWp})` : item.groupName;
+        if (!targetJid) { showToast("No WhatsApp number or group JID found for Poke"); return; }
+        if (!confirm(`Send Poke + screenshot to ${targetLabel}?\n\nCaption:\n${pokeCaption}`)) return;
+        const origLabel = actEl.textContent;
+        actEl.disabled = true;
+        actEl.textContent = "Capturing…";
+        try {
+          const canvas = document.createElement("canvas");
+          const W = 720;
+          const pad = 28;
+          const innerW = W - pad * 2;
+          const ctx = canvas.getContext("2d");
+          const wrapLines = (text, font, maxW) => {
+            ctx.font = font;
+            const out = [];
+            for (const para of String(text || "").split(/\r?\n/)) {
+              if (!para.trim()) { out.push(""); continue; }
+              let line = "";
+              for (const word of para.split(/\s+/)) {
+                const test = line ? `${line} ${word}` : word;
+                if (ctx.measureText(test).width > maxW && line) {
+                  out.push(line);
+                  line = word;
+                } else {
+                  line = test;
+                }
+              }
+              if (line) out.push(line);
+            }
+            return out.length ? out : [""];
+          };
+          const msgFont = "18px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
+          const msgLines = wrapLines(item.text || "(No text)", msgFont, innerW - 32).slice(0, 18);
+          const lineH = 27;
+          const msgBoxH = Math.max(90, msgLines.length * lineH + 40);
+          const H = 132 + msgBoxH + 74;
+          canvas.width = W;
+          canvas.height = H;
+          // Background
+          ctx.fillStyle = "#efeae2";
+          ctx.fillRect(0, 0, W, H);
+          // Header bar
+          ctx.fillStyle = "#236250";
+          ctx.fillRect(0, 0, W, 64);
+          ctx.fillStyle = "#FFFFFF";
+          ctx.font = "bold 20px 'Inter', 'Segoe UI', Arial, sans-serif";
+          ctx.fillText("FOLLOW-UP REMINDER  ·  Walton ERP", pad, 39);
+          // Meta card
+          ctx.fillStyle = "#57534E";
+          ctx.font = "bold 14px 'Inter', 'Segoe UI', Arial, sans-serif";
+          ctx.fillText(`GROUP: ${item.groupName || "WhatsApp"}`, pad, 92);
+          ctx.font = "13px 'Inter', 'Segoe UI', Arial, sans-serif";
+          const cleanSender = String(item.taggedBy || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "").trim();
+          const senderInfo = (!cleanSender || cleanSender.toLowerCase() === String(item.groupName || "").toLowerCase()) ? "Group member" : cleanSender;
+          ctx.fillText(`TAGGED: ${item.personName || "—"}   ·   POSTED BY: ${senderInfo}   ·   ${item.time || ""}`, pad, 114);
+          // Message bubble
+          const bx = pad, by = 132, bw = innerW, bh = msgBoxH;
+          ctx.fillStyle = "#FFFBEB";
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.strokeStyle = "#F59E0B";
+          ctx.lineWidth = 3;
+          ctx.strokeRect(bx, by, bw, bh);
+          ctx.fillStyle = "#1C1917";
+          ctx.font = msgFont;
+          msgLines.forEach((ln, idx) => {
+            ctx.fillText(ln, bx + 16, by + 34 + idx * lineH);
+          });
+          // Footer caption reminder
+          ctx.fillStyle = "#B91C1C";
+          ctx.font = "bold 19px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
+          ctx.fillText(pokeCaption, pad, by + bh + 44);
+          const dataUrl = canvas.toDataURL("image/png");
+          actEl.textContent = "Sending…";
+          const res = await fetch("/api/others/wp/send-image", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ jid: targetJid, imageBase64: dataUrl, caption: pokeCaption }),
+          });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || "Send failed");
+          actEl.textContent = "✓ Poked";
+          actEl.className = "px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-semibold";
+          showToast(`Poke + screenshot sent to ${targetLabel}!`);
+        } catch (err) {
+          actEl.disabled = false;
+          actEl.textContent = origLabel;
+          showToast("Poke failed: " + (err.message || "error"));
+        }
+        return;
+      }
       if (act === "copy-ai-reply") {
         const item = (state.fuItems || []).find(x => x.itemKey === key);
         const txt = item?.ai?.suggestedReply || "";
@@ -12093,7 +12210,13 @@
             <div ${isTarget ? 'id="wpSplitTargetMsg"' : ''} class="flex ${h.fromMe ? 'justify-end' : 'justify-start'}">
               <div class="max-w-[82%] rounded-xl px-3 py-2 shadow-sm text-[11.5px] space-y-1 ${isTarget ? 'ring-2 ring-amber-400 bg-amber-50 text-slate-900' : (h.fromMe ? 'bg-[#d9fdd3] text-slate-900' : 'bg-white text-slate-900')}">
                 ${isTarget ? `<div class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-200/80 text-amber-950 text-[9px] font-bold">📍 TAGGED YOU</div>` : ''}
-                ${!h.fromMe && h.sender ? `<div class="text-[9.5px] font-bold text-emerald-800">${escapeHtml(h.sender)}</div>` : ''}
+                ${!h.fromMe ? (() => {
+                  const rawS = String(h.sender || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "").trim();
+                  const isGroupFallback = !rawS || rawS.toLowerCase() === String(activeTitle || "").toLowerCase();
+                  return isGroupFallback
+                    ? `<div class="text-[9.5px] italic text-slate-500">Group member (sender ID not in history sync)</div>`
+                    : `<div class="text-[9.5px] font-bold text-emerald-800">${escapeHtml(rawS)}</div>`;
+                })() : ''}
                 ${renderWpBubbleContent(h)}
                 <div class="text-[9px] text-slate-400 text-right font-mono">${escapeHtml(h.time || "")}</div>
               </div>

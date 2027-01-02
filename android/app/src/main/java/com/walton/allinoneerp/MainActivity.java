@@ -190,7 +190,9 @@ public class MainActivity extends AppCompatActivity {
             }
         });
 
-        swipeRefresh.setOnRefreshListener(() -> webView.reload());
+        // Disable pull-to-refresh to prevent accidental refreshes while scrolling; use the top-bar ↻ button instead.
+        swipeRefresh.setEnabled(false);
+        swipeRefresh.setOnRefreshListener(() -> swipeRefresh.setRefreshing(false));
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
             public void handleOnBackPressed() {
