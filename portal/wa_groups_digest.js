@@ -108,14 +108,44 @@ function getCachedSummaries() {
   return safeReadJson(SUMMARIES_FILE, {});
 }
 
-async function generateDailyGeminiSummary({ dateStr = "", detailMode = "precise", force = false } = {}) {
+const DIGEST_MODELS = {
+  fast: "gemini-3.5-flash-lite",
+  balanced: "gemini-helium",
+  reasoning: "gemini-4-hydrogen",
+};
+
+function resolveDigestModelId(modelKey) {
+  return DIGEST_MODELS[String(modelKey || "fast").toLowerCase()] || "gemini-3.5-flash-lite";
+}
+
+async function callGeminiWithFallback(ai, modelKey, prompt) {
+  const primary = resolveDigestModelId(modelKey);
+  const timeoutMs = primary === "gemini-3.5-flash-lite" ? 25000 : 10000;
+  const withTimeout = (p, ms) => new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error(`timeout_${ms}`)), ms);
+    p.then((v) => { clearTimeout(t); res(v); }, (e) => { clearTimeout(t); rej(e); });
+  });
+  try {
+    const resp = await withTimeout(ai.interactions.create({ model: primary, input: prompt, store: false }), timeoutMs);
+    return { text: String(resp?.output_text || "").trim(), modelUsed: primary };
+  } catch (err) {
+    if (primary !== "gemini-3.5-flash-lite") {
+      const resp = await ai.interactions.create({ model: "gemini-3.5-flash-lite", input: prompt, store: false });
+      return { text: String(resp?.output_text || "").trim(), modelUsed: "gemini-3.5-flash-lite (auto-fallback)" };
+    }
+    throw err;
+  }
+}
+
+async function generateDailyGeminiSummary({ dateStr = "", detailMode = "precise", modelKey = "fast", force = false } = {}) {
   const { dateStr: targetDate, startSec, endSec } = dateBoundsSec(dateStr);
   const mode = String(detailMode || "precise").toLowerCase() === "detailed" ? "detailed" : "precise";
+  const modelId = resolveDigestModelId(modelKey);
   const selected = getSelectedGroupJids();
   if (!selected.length) {
     return { ok: false, error: "No WhatsApp groups selected yet. Check at least one group above." };
   }
-  const cacheKey = `${targetDate}::${mode}::${selected.slice().sort().join(",")}`;
+  const cacheKey = `${targetDate}::${mode}::${modelId}::${selected.slice().sort().join(",")}`;
   const cache = getCachedSummaries();
   if (!force && cache[cacheKey]) {
     return { ok: true, cached: true, ...cache[cacheKey] };
@@ -190,19 +220,82 @@ async function generateDailyGeminiSummary({ dateStr = "", detailMode = "precise"
     sections.join("\n\n").slice(0, 28000),
   ].join("\n");
 
-  const resp = await ai.interactions.create({
-    model: "gemini-3.5-flash-lite",
-    input: prompt,
-    store: false,
-  });
+  const { text, modelUsed } = await callGeminiWithFallback(ai, modelKey, prompt);
 
   const entry = {
     dateStr: targetDate,
     detailMode: mode,
     groupCount: selected.length,
     msgCount: totalMsgs,
-    model: "gemini-3.5-flash-lite",
-    summary: String(resp?.output_text || "").trim() || "No summary returned.",
+    model: modelUsed,
+    summary: text || "No summary returned.",
+    generatedAt: new Date().toISOString(),
+  };
+  cache[cacheKey] = entry;
+  safeWriteJson(SUMMARIES_FILE, cache);
+  return { ok: true, cached: false, ...entry };
+}
+
+async function detectGroupArguments({ dateStr = "", modelKey = "fast", force = false } = {}) {
+  const { dateStr: targetDate, startSec, endSec } = dateBoundsSec(dateStr);
+  const selected = getSelectedGroupJids();
+  if (!selected.length) {
+    return { ok: false, error: "No WhatsApp groups selected yet. Check at least one group above." };
+  }
+  const modelId = resolveDigestModelId(modelKey);
+  const cacheKey = `ARG::${targetDate}::${modelId}::${selected.slice().sort().join(",")}`;
+  const cache = getCachedSummaries();
+  if (!force && cache[cacheKey]) return { ok: true, cached: true, ...cache[cacheKey] };
+
+  const store = safeReadJson(WA_STORE_FILE, { chats: {}, groupNames: {} });
+  const sections = [];
+  let totalMsgs = 0;
+  for (const gJid of selected) {
+    const c = (store.chats || {})[gJid];
+    if (!c) continue;
+    const gName = (store.groupNames && store.groupNames[gJid]) || c.name || gJid;
+    let msgs = (Array.isArray(c.messages) ? c.messages : [])
+      .filter((h) => {
+        const ts = Number(h.ts) || 0;
+        return ts >= startSec && ts < endSec && String(h.text || "").trim();
+      })
+      .slice(-80);
+    if (!msgs.length) {
+      msgs = (Array.isArray(c.messages) ? c.messages : []).filter((h) => String(h.text || "").trim()).slice(-30);
+    }
+    if (!msgs.length) continue;
+    totalMsgs += msgs.length;
+    const lines = msgs.map((h) => {
+      const t = new Date((Number(h.ts) || 0) * 1000).toLocaleString("en-US", { hour12: true, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      const who = h.fromMe ? "You" : (String(h.sender || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "") || "Member");
+      return `[${t}] ${who}: ${String(h.text || "").replace(/\s+/g, " ").slice(0, 260)}`;
+    });
+    sections.push(`### Group: ${gName} (${msgs.length} msgs)\n${lines.join("\n")}`);
+  }
+  if (!totalMsgs) return { ok: false, error: "No messages found in selected groups." };
+
+  const { apiKey } = decryptGeminiCredentialInMemory();
+  if (!apiKey) return { ok: false, error: "Gemini API key not configured in Settings." };
+  const { GoogleGenAI } = await import("@google/genai");
+  const ai = new GoogleGenAI({ apiKey });
+  const prompt = [
+    `You are a conflict & argument detector for Walton ERP WhatsApp groups. Analyze the messages below for ANY arguments, heated debates, blame-shifting, rude/sarcastic tone, unresolved complaints, or disagreements.`,
+    `Return clean Markdown:`,
+    `- Start with an overall verdict: **No arguments detected** OR **Arguments/Tensions detected (count)**.`,
+    `- For each incident found, list: **Group**, **Severity (Low / Medium / High)**, **People involved**, **Key quote(s)** (preserve Bangla if used), **What the dispute is about**, and **Recommended action**.`,
+    `- Ignore normal polite reminders or routine reports.`,
+    ``,
+    sections.join("\n\n").slice(0, 28000),
+  ].join("\n");
+
+  const { text, modelUsed } = await callGeminiWithFallback(ai, modelKey, prompt);
+  const entry = {
+    dateStr: targetDate,
+    detailMode: "arguments",
+    groupCount: selected.length,
+    msgCount: totalMsgs,
+    model: modelUsed,
+    summary: text || "No result returned.",
     generatedAt: new Date().toISOString(),
   };
   cache[cacheKey] = entry;
@@ -217,5 +310,6 @@ module.exports = {
   getSelectedGroupFeed,
   getCachedSummaries,
   generateDailyGeminiSummary,
+  detectGroupArguments,
   todayDateStr,
 };

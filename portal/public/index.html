@@ -2048,8 +2048,14 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <input id="wdDateInput" type="date" class="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white" />
               <button id="btnWdPickGroups" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">Select Groups</button>
+              <select id="wdModelSelect" class="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white font-medium text-slate-800" title="Gemini model for summary & argument detector">
+                <option value="fast">Fast · 3.5 Flash Lite</option>
+                <option value="balanced">Balanced · Helium</option>
+                <option value="reasoning">Reasoning · 4 Hydrogen</option>
+              </select>
               <button id="btnWdSummaryPrecise" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white text-[11px] font-bold">✨ Precise</button>
               <button id="btnWdSummaryDetailed" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">📋 Detailed</button>
+              <button id="btnWdArguments" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold">⚔ Argument Detector</button>
               <button id="btnWdRegen" type="button" class="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-[11px] font-semibold">↻ Regenerate</button>
             </div>
           </div>
@@ -12991,24 +12997,31 @@
       let lastSummaryMode = "precise";
       const runSummary = async (detailMode, force) => {
         lastSummaryMode = detailMode || lastSummaryMode || "precise";
-        const btn = force ? document.getElementById("btnWdRegen") : document.getElementById(lastSummaryMode === "detailed" ? "btnWdSummaryDetailed" : "btnWdSummaryPrecise");
+        const isArg = lastSummaryMode === "arguments";
+        const modelKey = document.getElementById("wdModelSelect")?.value || "fast";
+        const btn = force
+          ? document.getElementById("btnWdRegen")
+          : document.getElementById(isArg ? "btnWdArguments" : (lastSummaryMode === "detailed" ? "btnWdSummaryDetailed" : "btnWdSummaryPrecise"));
         const card = document.getElementById("wdSummaryCard");
+        const titleEl = card.querySelector("div > div:first-child");
         const bodyEl = document.getElementById("wdSummaryBody");
         const metaEl = document.getElementById("wdSummaryMeta");
-        if (btn) { btn.disabled = true; }
+        if (btn) btn.disabled = true;
         card.classList.remove("hidden");
-        bodyEl.textContent = `Generating ${lastSummaryMode} daily Gemini summary…`;
+        if (titleEl) titleEl.textContent = isArg ? "⚔ Argument Detector Report" : `✨ Daily Gemini Summary (${lastSummaryMode === "detailed" ? "Detailed" : "Precise"})`;
+        bodyEl.textContent = isArg ? `Scanning selected groups for arguments (${modelKey})…` : `Generating ${lastSummaryMode} daily Gemini summary (${modelKey})…`;
         try {
           const dateStr = document.getElementById("wdDateInput")?.value || "";
-          const res = await fetch("/api/wa-digest/summary", {
+          const endpoint = isArg ? "/api/wa-digest/arguments" : "/api/wa-digest/summary";
+          const res = await fetch(endpoint, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ dateStr, detailMode: lastSummaryMode, force }),
+            body: JSON.stringify({ dateStr, detailMode: lastSummaryMode, modelKey, force }),
           });
           const d = await res.json();
-          if (!res.ok || !d.ok) throw new Error(d.error || "Summary failed");
-          bodyEl.textContent = d.summary || "No summary returned.";
-          metaEl.textContent = `${d.dateStr} · ${String(d.detailMode || lastSummaryMode).toUpperCase()} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
+          if (!res.ok || !d.ok) throw new Error(d.error || "Request failed");
+          bodyEl.textContent = d.summary || "No result returned.";
+          metaEl.textContent = `${d.dateStr} · ${d.model || modelKey} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
         } catch (err) {
           bodyEl.textContent = "Error: " + (err.message || "failed");
         } finally {
@@ -13044,6 +13057,7 @@
       });
       document.getElementById("btnWdSummaryPrecise")?.addEventListener("click", () => runSummary("precise", false));
       document.getElementById("btnWdSummaryDetailed")?.addEventListener("click", () => runSummary("detailed", false));
+      document.getElementById("btnWdArguments")?.addEventListener("click", () => runSummary("arguments", false));
       document.getElementById("btnWdRegen")?.addEventListener("click", () => runSummary(lastSummaryMode, true));
     })();
 
@@ -13073,6 +13087,7 @@
           };
         });
       };
+      const expandedSet = new Set();
       const renderMeetings = () => {
         const wrap = document.getElementById("mtgList");
         if (!wrap) return;
@@ -13080,21 +13095,19 @@
           wrap.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">No meeting requests detected in the last 14 days.</div>`;
           return;
         }
-        wrap.innerHTML = currentItems.map(m => `
+        wrap.innerHTML = currentItems.map(m => {
+          const isExp = expandedSet.has(m.id);
+          return `
           <div class="bg-white border ${m.addedOutlook ? "border-emerald-300" : "border-slate-200"} rounded-xl p-3.5 shadow-soft space-y-2">
-            <div class="flex flex-wrap items-start justify-between gap-2">
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-[10px] mb-1">
-                  <span class="px-1.5 py-0.5 rounded font-bold uppercase ${m.channel === "wp" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-blue-50 text-blue-700 border border-blue-200"}">${m.channel === "wp" ? "WHATSAPP" : "OUTLOOK MAIL"}</span>
-                  <span class="font-semibold text-slate-700">${escapeHtml(m.sourceLabel)}</span>
-                  <span class="text-slate-400">· ${escapeHtml(m.sender)} · ${escapeHtml(m.timeLabel)}</span>
-                  ${m.addedOutlook ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">✓ In Outlook</span>` : ""}
-                </div>
-                <div class="text-sm font-bold text-slate-900">${escapeHtml(m.title)}</div>
-                <div class="text-xs text-slate-600 mt-0.5 whitespace-pre-wrap break-words line-clamp-3">${escapeHtml(m.text)}</div>
-                ${m.meetUrl ? `<a href="${escapeHtml(m.meetUrl)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-semibold text-indigo-700 hover:underline">${escapeHtml(m.meetUrl)}</a>` : ""}
+            <div class="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-1.5 text-[10.5px] min-w-0">
+                <span class="px-1.5 py-0.5 rounded font-bold uppercase ${m.channel === "wp" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-blue-50 text-blue-700 border border-blue-200"}">${m.channel === "wp" ? "WHATSAPP" : "OUTLOOK MAIL"}</span>
+                <span class="font-semibold text-slate-800">${escapeHtml(m.sourceLabel)}</span>
+                <span class="text-slate-400">· ${escapeHtml(m.sender)} · ${escapeHtml(m.timeLabel)}</span>
+                ${m.addedOutlook ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">✓ In Outlook</span>` : ""}
               </div>
               <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button type="button" data-mtgact="toggle" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[10.5px] font-semibold">${isExp ? "▴ Collapse" : "▾ Read Full"}</button>
                 <button type="button" data-mtgact="ai" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-[10.5px] font-semibold">✨ AI Time</button>
                 <button type="button" data-mtgact="outlook" data-id="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold">Outlook Cal</button>
                 <a href="${escapeHtml(m.googleCalendarUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold">Google Cal</a>
@@ -13102,8 +13115,13 @@
                 <button type="button" data-mtgact="dismiss" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10.5px] font-semibold">✕</button>
               </div>
             </div>
-          </div>
-        `).join("");
+            <div class="w-full space-y-1">
+              <div class="text-sm font-bold text-slate-900">${escapeHtml(m.title)}</div>
+              <div class="text-xs text-slate-700 whitespace-pre-wrap break-words leading-relaxed ${isExp ? "" : "line-clamp-3"}">${escapeHtml(m.text)}</div>
+              ${m.meetUrl ? `<a href="${escapeHtml(m.meetUrl)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-semibold text-indigo-700 hover:underline break-all">${escapeHtml(m.meetUrl)}</a>` : ""}
+            </div>
+          </div>`;
+        }).join("");
       };
       window._mtgLoad = async () => {
         const res = await fetch("/api/meetings");
@@ -13153,6 +13171,12 @@
         const id = btn.dataset.id;
         const meeting = currentItems.find(x => x.id === id);
         if (!meeting) return;
+        if (act === "toggle") {
+          if (expandedSet.has(id)) expandedSet.delete(id);
+          else expandedSet.add(id);
+          renderMeetings();
+          return;
+        }
         if (act === "dismiss") {
           await fetch("/api/meetings/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
           currentItems = currentItems.filter(x => x.id !== id);

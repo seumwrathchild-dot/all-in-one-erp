@@ -52,20 +52,27 @@ function loadGoogleCsvContacts() {
   const lines = raw.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2) return [];
   const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase());
-  const idx = (keys) => headers.findIndex((h) => keys.some((k) => h.includes(k)));
-  const iName = idx(["name", "first name"]);
+  const idx = (keys) => headers.findIndex((h) => keys.some((k) => h === k || h.includes(k)));
+  const iName = idx(["first name", "name"]);
+  const iMid = idx(["middle name"]);
   const iLast = idx(["last name", "family name"]);
-  const iPhone = idx(["phone", "mobile"]);
-  const iEmail = idx(["e-mail", "email"]);
-  const iOrg = idx(["organization", "company", "department"]);
+  const iPhone = idx(["phone 1 - value", "phone 2 - value", "mobile"]);
+  const iEmail = idx(["e-mail 1 - value", "e-mail 2 - value", "email"]);
+  const iOrg = idx(["organization department", "organization name", "organization title", "company", "department"]);
   const iNotes = idx(["notes", "id"]);
 
   const out = [];
   for (let r = 1; r < lines.length; r++) {
     const cols = parseCsvLine(lines[r]);
-    const fullName = [iName >= 0 ? cols[iName] : "", iLast >= 0 && iLast !== iName ? cols[iLast] : ""].filter(Boolean).join(" ").trim();
-    const phone = iPhone >= 0 ? String(cols[iPhone] || "").trim() : "";
-    const email = iEmail >= 0 ? String(cols[iEmail] || "").trim() : "";
+    const fullName = [
+      iName >= 0 ? cols[iName] : "",
+      iMid >= 0 && iMid !== iName ? cols[iMid] : "",
+      iLast >= 0 && iLast !== iName ? cols[iLast] : "",
+    ].filter(Boolean).join(" ").trim();
+    const rawPhone = iPhone >= 0 ? String(cols[iPhone] || "").trim() : "";
+    const phone = /[0-9]{7,}/.test(rawPhone) ? rawPhone : "";
+    const rawEmail = iEmail >= 0 ? String(cols[iEmail] || "").trim() : "";
+    const email = rawEmail.includes("@") ? rawEmail : "";
     const org = iOrg >= 0 ? String(cols[iOrg] || "").trim() : "";
     const notes = iNotes >= 0 ? String(cols[iNotes] || "").trim() : "";
     if (!fullName && !phone && !email) continue;

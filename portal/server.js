@@ -138,6 +138,7 @@ const {
   getSelectedGroupFeed,
   getCachedSummaries,
   generateDailyGeminiSummary,
+  detectGroupArguments,
   todayDateStr,
 } = require("./wa_groups_digest");
 const {
@@ -2157,14 +2158,27 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/wa-digest/summary" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      logWork("PULSE", "info", `Generating daily Gemini summary (${body.detailMode || "precise"}) for selected WA groups (${body.dateStr || todayDateStr()})...`);
-      const out = await generateDailyGeminiSummary({ dateStr: body.dateStr || "", detailMode: body.detailMode || "precise", force: Boolean(body.force) });
+      logWork("PULSE", "info", `Generating daily Gemini summary (${body.detailMode || "precise"}, ${body.modelKey || "fast"}) for selected WA groups (${body.dateStr || todayDateStr()})...`);
+      const out = await generateDailyGeminiSummary({ dateStr: body.dateStr || "", detailMode: body.detailMode || "precise", modelKey: body.modelKey || "fast", force: Boolean(body.force) });
       if (!out.ok) return sendJson(res, 400, out);
-      logWork("PULSE", "ok", `Daily WA summary ready (${out.msgCount} msgs across ${out.groupCount} groups)`);
+      logWork("PULSE", "ok", `Daily WA summary ready (${out.msgCount} msgs across ${out.groupCount} groups · ${out.model})`);
       return sendJson(res, 200, out);
     } catch (err) {
       logWork("PULSE", "err", `Daily WA summary failed: ${err.message}`);
       return sendJson(res, 500, { ok: false, error: err.message || "Summary failed." });
+    }
+  }
+  if (url.pathname === "/api/wa-digest/arguments" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      logWork("PULSE", "info", `Running Argument Detector (${body.modelKey || "fast"}) on selected WA groups...`);
+      const out = await detectGroupArguments({ dateStr: body.dateStr || "", modelKey: body.modelKey || "fast", force: Boolean(body.force) });
+      if (!out.ok) return sendJson(res, 400, out);
+      logWork("PULSE", "ok", `Argument Detector complete (${out.msgCount} msgs · ${out.model})`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      logWork("PULSE", "err", `Argument Detector failed: ${err.message}`);
+      return sendJson(res, 500, { ok: false, error: err.message || "Argument detection failed." });
     }
   }
 
