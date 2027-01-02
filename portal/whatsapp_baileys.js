@@ -514,10 +514,28 @@ function ingestMessage(msg) {
   const ts = Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000);
   const fromMe = !!msg.key.fromMe;
   const pushName = (msg.pushName || "").trim();
-  const participantJid = fromMe ? "" : (msg.key.participant || msg.participant || "");
-  const participantAlt = fromMe ? "" : (msg.key.participantAlt || msg.participantAlt || "");
-  if (participantJid && participantAlt) recordLidMapping(participantJid, participantAlt);
-  const senderJid = fromMe ? "" : (participantJid || participantAlt || jid);
+  const rawParticipant = fromMe ? "" : (
+    msg.key.participant ||
+    msg.participant ||
+    msg.key.participantPn ||
+    msg.key.senderPn ||
+    msg.participantPn ||
+    msg.senderPn ||
+    ""
+  );
+  const participantAlt = fromMe ? "" : (
+    msg.key.participantAlt ||
+    msg.participantAlt ||
+    msg.key.participantPn ||
+    msg.key.senderPn ||
+    ""
+  );
+  if (rawParticipant && participantAlt && rawParticipant !== participantAlt) {
+    recordLidMapping(rawParticipant, participantAlt);
+  }
+  const participantJid = (rawParticipant && !isGroupJid(rawParticipant)) ? rawParticipant : "";
+  const validAlt = (participantAlt && !isGroupJid(participantAlt)) ? participantAlt : "";
+  const senderJid = fromMe ? "" : (participantJid || validAlt || jid);
 
   const ci = extractContextInfo(msg);
   const mentionedJids = Array.isArray(ci?.mentionedJid) ? ci.mentionedJid : [];

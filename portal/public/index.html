@@ -11503,95 +11503,140 @@
         const item = (state.fuItems || []).find(x => x.itemKey === key);
         if (!item) return;
         const pokeCaption = "এই ম্যাসেজের কোন রিপ্লাই দেন নাই।";
-        const targetJid = String(item.personWp || item.groupJid || "").trim();
-        const targetLabel = item.personWp ? `${item.personName} (${item.personWp})` : item.groupName;
-        if (!targetJid) { showToast("No WhatsApp number or group JID found for Poke"); return; }
-        if (!confirm(`Send Poke + screenshot to ${targetLabel}?\n\nCaption:\n${pokeCaption}`)) return;
-        const origLabel = actEl.textContent;
-        actEl.disabled = true;
-        actEl.textContent = "Capturing…";
-        try {
-          const canvas = document.createElement("canvas");
-          const W = 720;
-          const pad = 28;
-          const innerW = W - pad * 2;
-          const ctx = canvas.getContext("2d");
-          const wrapLines = (text, font, maxW) => {
-            ctx.font = font;
-            const out = [];
-            for (const para of String(text || "").split(/\r?\n/)) {
-              if (!para.trim()) { out.push(""); continue; }
-              let line = "";
-              for (const word of para.split(/\s+/)) {
-                const test = line ? `${line} ${word}` : word;
-                if (ctx.measureText(test).width > maxW && line) {
-                  out.push(line);
-                  line = word;
-                } else {
-                  line = test;
-                }
+        // Build PNG screenshot card of the overdue message
+        const canvas = document.createElement("canvas");
+        const W = 720;
+        const pad = 28;
+        const innerW = W - pad * 2;
+        const ctx = canvas.getContext("2d");
+        const wrapLines = (text, font, maxW) => {
+          ctx.font = font;
+          const out = [];
+          for (const para of String(text || "").split(/\r?\n/)) {
+            if (!para.trim()) { out.push(""); continue; }
+            let line = "";
+            for (const word of para.split(/\s+/)) {
+              const test = line ? `${line} ${word}` : word;
+              if (ctx.measureText(test).width > maxW && line) {
+                out.push(line);
+                line = word;
+              } else {
+                line = test;
               }
-              if (line) out.push(line);
             }
-            return out.length ? out : [""];
-          };
-          const msgFont = "18px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
-          const msgLines = wrapLines(item.text || "(No text)", msgFont, innerW - 32).slice(0, 18);
-          const lineH = 27;
-          const msgBoxH = Math.max(90, msgLines.length * lineH + 40);
-          const H = 132 + msgBoxH + 74;
-          canvas.width = W;
-          canvas.height = H;
-          // Background
-          ctx.fillStyle = "#efeae2";
-          ctx.fillRect(0, 0, W, H);
-          // Header bar
-          ctx.fillStyle = "#236250";
-          ctx.fillRect(0, 0, W, 64);
-          ctx.fillStyle = "#FFFFFF";
-          ctx.font = "bold 20px 'Inter', 'Segoe UI', Arial, sans-serif";
-          ctx.fillText("FOLLOW-UP REMINDER  ·  Walton ERP", pad, 39);
-          // Meta card
-          ctx.fillStyle = "#57534E";
-          ctx.font = "bold 14px 'Inter', 'Segoe UI', Arial, sans-serif";
-          ctx.fillText(`GROUP: ${item.groupName || "WhatsApp"}`, pad, 92);
-          ctx.font = "13px 'Inter', 'Segoe UI', Arial, sans-serif";
-          const cleanSender = String(item.taggedBy || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "").trim();
-          const senderInfo = (!cleanSender || cleanSender.toLowerCase() === String(item.groupName || "").toLowerCase()) ? "Group member" : cleanSender;
-          ctx.fillText(`TAGGED: ${item.personName || "—"}   ·   POSTED BY: ${senderInfo}   ·   ${item.time || ""}`, pad, 114);
-          // Message bubble
-          const bx = pad, by = 132, bw = innerW, bh = msgBoxH;
-          ctx.fillStyle = "#FFFBEB";
-          ctx.fillRect(bx, by, bw, bh);
-          ctx.strokeStyle = "#F59E0B";
-          ctx.lineWidth = 3;
-          ctx.strokeRect(bx, by, bw, bh);
-          ctx.fillStyle = "#1C1917";
-          ctx.font = msgFont;
-          msgLines.forEach((ln, idx) => {
-            ctx.fillText(ln, bx + 16, by + 34 + idx * lineH);
-          });
-          // Footer caption reminder
-          ctx.fillStyle = "#B91C1C";
-          ctx.font = "bold 19px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
-          ctx.fillText(pokeCaption, pad, by + bh + 44);
-          const dataUrl = canvas.toDataURL("image/png");
-          actEl.textContent = "Sending…";
-          const res = await fetch("/api/others/wp/send-image", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ jid: targetJid, imageBase64: dataUrl, caption: pokeCaption }),
-          });
-          const d = await res.json();
-          if (!res.ok || !d.ok) throw new Error(d.error || "Send failed");
-          actEl.textContent = "✓ Poked";
-          actEl.className = "px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-semibold";
-          showToast(`Poke + screenshot sent to ${targetLabel}!`);
-        } catch (err) {
-          actEl.disabled = false;
-          actEl.textContent = origLabel;
-          showToast("Poke failed: " + (err.message || "error"));
-        }
+            if (line) out.push(line);
+          }
+          return out.length ? out : [""];
+        };
+        const msgFont = "18px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
+        const msgLines = wrapLines(item.text || "(No text)", msgFont, innerW - 32).slice(0, 18);
+        const lineH = 27;
+        const msgBoxH = Math.max(90, msgLines.length * lineH + 40);
+        const H = 132 + msgBoxH + 74;
+        canvas.width = W;
+        canvas.height = H;
+        ctx.fillStyle = "#efeae2";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "#236250";
+        ctx.fillRect(0, 0, W, 64);
+        ctx.fillStyle = "#FFFFFF";
+        ctx.font = "bold 20px 'Inter', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText("FOLLOW-UP REMINDER  ·  Walton ERP", pad, 39);
+        ctx.fillStyle = "#57534E";
+        ctx.font = "bold 14px 'Inter', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText(`GROUP: ${item.groupName || "WhatsApp"}`, pad, 92);
+        ctx.font = "13px 'Inter', 'Segoe UI', Arial, sans-serif";
+        const cleanSender = String(item.taggedBy || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "").trim();
+        const senderInfo = (!cleanSender || cleanSender.toLowerCase() === String(item.groupName || "").toLowerCase()) ? "Sender unknown" : cleanSender;
+        ctx.fillText(`TAGGED: ${item.personName || "—"}   ·   POSTED BY: ${senderInfo}   ·   ${item.time || ""}`, pad, 114);
+        const bx = pad, by = 132, bw = innerW, bh = msgBoxH;
+        ctx.fillStyle = "#FFFBEB";
+        ctx.fillRect(bx, by, bw, bh);
+        ctx.strokeStyle = "#F59E0B";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(bx, by, bw, bh);
+        ctx.fillStyle = "#1C1917";
+        ctx.font = msgFont;
+        msgLines.forEach((ln, idx) => {
+          ctx.fillText(ln, bx + 16, by + 34 + idx * lineH);
+        });
+        ctx.fillStyle = "#B91C1C";
+        ctx.font = "bold 19px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
+        ctx.fillText(pokeCaption, pad, by + bh + 44);
+        const dataUrl = canvas.toDataURL("image/png");
+
+        // Open inline Poke Preview Modal (no blocked browser confirm())
+        let modal = document.getElementById("pokePreviewModal");
+        if (modal) modal.remove();
+        modal = document.createElement("div");
+        modal.id = "pokePreviewModal";
+        modal.className = "fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-3";
+        const opts = [];
+        if (item.personWp) opts.push(`<option value="${escapeHtml(item.personWp)}">Direct: ${escapeHtml(item.personName)} (${escapeHtml(item.personWp)})</option>`);
+        if (item.groupJid) opts.push(`<option value="${escapeHtml(item.groupJid)}">Group: ${escapeHtml(item.groupName)}</option>`);
+        modal.innerHTML = `
+          <div class="w-full max-w-lg rounded-2xl bg-white border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-4 py-3 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2">
+              <div class="text-sm font-bold text-amber-950">👉 Send Poke + Screenshot</div>
+              <button type="button" id="pokeModalClose" class="px-2 py-1 rounded-lg bg-white border border-amber-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">✕</button>
+            </div>
+            <div class="p-4 space-y-3 overflow-y-auto">
+              <div>
+                <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Send To</label>
+                <select id="pokeTargetSel" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs font-medium text-slate-800">${opts.join("")}</select>
+              </div>
+              <div>
+                <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Screenshot Preview</label>
+                <img src="${dataUrl}" alt="Poke screenshot preview" class="w-full rounded-lg border border-slate-300 shadow-sm" />
+              </div>
+              <div>
+                <label class="block text-[10.5px] font-bold uppercase text-slate-500 mb-1">Caption</label>
+                <textarea id="pokeCaptionInput" rows="2" class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-900">${escapeHtml(pokeCaption)}</textarea>
+              </div>
+              <div id="pokeStatusTxt" class="hidden text-xs font-semibold px-2.5 py-1.5 rounded-lg"></div>
+            </div>
+            <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex items-center justify-end gap-2">
+              <button type="button" id="pokeModalCancel" class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100">Cancel</button>
+              <button type="button" id="pokeModalSend" class="px-4 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold">Send Poke Now</button>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(modal);
+        const closeModal = () => modal.remove();
+        modal.querySelector("#pokeModalClose").onclick = closeModal;
+        modal.querySelector("#pokeModalCancel").onclick = closeModal;
+        modal.onclick = (ev) => { if (ev.target === modal) closeModal(); };
+        modal.querySelector("#pokeModalSend").onclick = async () => {
+          const sendBtn = modal.querySelector("#pokeModalSend");
+          const statusEl = modal.querySelector("#pokeStatusTxt");
+          const targetJid = modal.querySelector("#pokeTargetSel").value;
+          const cap = modal.querySelector("#pokeCaptionInput").value.trim() || pokeCaption;
+          sendBtn.disabled = true;
+          sendBtn.textContent = "Sending…";
+          statusEl.className = "text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-800 border border-sky-200";
+          statusEl.textContent = `Sending screenshot to ${targetJid}…`;
+          try {
+            const res = await fetch("/api/others/wp/send-image", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ jid: targetJid, imageBase64: dataUrl, caption: cap }),
+            });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || "Send failed");
+            statusEl.className = "text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200";
+            statusEl.textContent = `✓ Sent successfully! (msg ID: ${d.messageId || "ok"}) — logged in Work Log.`;
+            actEl.textContent = "✓ Poked";
+            actEl.className = "px-2 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-semibold";
+            showToast(`Poke + screenshot sent! Check Live Feed.`);
+            setTimeout(closeModal, 1400);
+          } catch (err) {
+            sendBtn.disabled = false;
+            sendBtn.textContent = "Send Poke Now";
+            statusEl.className = "text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-800 border border-rose-200";
+            statusEl.textContent = `✕ Failed: ${err.message || "error"}`;
+            showToast("Poke failed: " + (err.message || "error"));
+          }
+        };
         return;
       }
       if (act === "copy-ai-reply") {

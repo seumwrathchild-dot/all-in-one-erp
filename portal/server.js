@@ -1294,19 +1294,26 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/others/wp/send" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      const out = await sendWaText(body.jid || body.phone || "", body.text || body.message || "");
+      const target = body.jid || body.phone || "";
+      logWork("WP", "info", `Sending WhatsApp text to ${target}...`);
+      const out = await sendWaText(target, body.text || body.message || "");
+      logWork("WP", "write", `✓ Sent WhatsApp text to ${out.jid} (id: ${out.messageId || "ok"})`);
       return sendJson(res, 200, out);
     } catch (err) {
+      logWork("WP", "err", `✕ WhatsApp send failed: ${err.message || "error"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp send failed." });
     }
   }
   if (url.pathname === "/api/others/wp/send-image" && req.method === "POST") {
     try {
       const body = await readJsonBody(req, 15_000_000);
-      const out = await sendWaImage(body.jid || body.phone || "", body.imageBase64 || body.image || "", body.caption || "");
-      logWork("WP", "write", `Sent Poke screenshot to ${out.jid}: "${(out.caption || "").slice(0, 60)}"`);
+      const target = body.jid || body.phone || "";
+      logWork("WP", "info", `Sending Poke screenshot to ${target}...`);
+      const out = await sendWaImage(target, body.imageBase64 || body.image || "", body.caption || "");
+      logWork("WP", "write", `✓ Poke screenshot sent to ${out.jid} (id: ${out.messageId || "ok"}) · "${(out.caption || "").slice(0, 60)}"`);
       return sendJson(res, 200, out);
     } catch (err) {
+      logWork("WP", "err", `✕ Poke screenshot failed: ${err.message || "error"}`);
       return sendJson(res, 500, { ok: false, error: err.message || "WhatsApp image send failed." });
     }
   }
