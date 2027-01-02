@@ -94,6 +94,70 @@
       min-height: 360px;
       overflow: auto;
     }
+    /* Mobile optimization across ALL ERP panels (desktop untouched) */
+    @media (max-width: 767px) {
+      main {
+        min-width: 0;
+        max-width: 100%;
+        overflow-x: hidden;
+      }
+      .table-scroll {
+        height: auto;
+        max-height: 72vh;
+        min-height: 240px;
+        max-width: 100%;
+        overflow: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+      #panel-top-tier .table-scroll table {
+        min-width: 780px !important;
+        table-layout: auto !important;
+      }
+      #panel-follow-up #fuTable {
+        min-width: 980px !important;
+        table-layout: auto !important;
+      }
+      #panel-others .table-scroll table,
+      #panel-mail .table-scroll table,
+      #panel-hrms .table-scroll table {
+        min-width: 760px !important;
+        table-layout: auto !important;
+      }
+      /* Give stacked split-views breathing room on phones */
+      #othersSplitContainer,
+      #mailSplitContainer,
+      #gaSplitContainer,
+      #hrmsSplitContainer {
+        height: auto !important;
+        min-height: 0 !important;
+        overflow: visible !important;
+      }
+      #othersSplitLeft,
+      #mailSplitLeft,
+      #gaSplitLeft,
+      #hrmsSplitLeft {
+        max-height: 44vh !important;
+      }
+      #othersSplitDetail,
+      #mailSplitDetail,
+      #gaSplitDetail,
+      #hrmsSplitDetail {
+        min-height: 280px !important;
+        overflow: visible !important;
+      }
+      #wpSplitMessages {
+        max-height: 55vh !important;
+      }
+      /* Compact toolbar cards inside panels (exclude Matrix Work Log outer frame) */
+      main section:not(#panel-work-log) > div:first-child {
+        padding: 0.625rem !important;
+      }
+      /* Matrix Work Log height on mobile */
+      #panel-work-log > div {
+        height: calc(100dvh - 185px) !important;
+        min-height: 420px !important;
+      }
+    }
     .sticky-header-r1 th {
       position: sticky;
       top: 0;
@@ -386,7 +450,7 @@
       </div>
 
       <!-- Right Status & Utilities -->
-      <div class="flex items-center gap-1.5 order-2 sm:order-3">
+      <div class="flex flex-wrap items-center gap-1 sm:gap-1.5 order-2 sm:order-3 max-w-full min-w-0">
         <button id="btnHeaderPulse" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-sage-600 hover:bg-sage-700 text-white text-[10px] font-semibold whitespace-nowrap shadow-sm" title="Open Pulse AI (Gemini ERP Assistant)">
           <i data-lucide="sparkles" class="w-3 h-3"></i>
           <span>Pulse AI</span>
@@ -1941,7 +2005,7 @@
           </div>
 
           <!-- Column Headers -->
-          <div class="relative z-10 px-4 py-1.5 bg-black/55 border-b border-emerald-500/20 grid grid-cols-[58px_98px_68px_1fr] gap-2.5 text-[10px] font-bold tracking-wider text-emerald-400/70">
+          <div class="hidden sm:grid relative z-10 px-4 py-1.5 bg-black/55 border-b border-emerald-500/20 grid-cols-[58px_98px_68px_1fr] gap-2.5 text-[10px] font-bold tracking-wider text-emerald-400/70">
             <span>SEQ #</span>
             <span>TIME</span>
             <span>MOD</span>
@@ -12398,12 +12462,12 @@
       const makeRow = (l, animate) => {
         const st = levelStyle(l.level);
         const row = document.createElement("div");
-        row.className = `grid grid-cols-[58px_98px_68px_1fr] gap-2.5 items-start py-0.5 px-1.5 rounded ${animate ? "matrix-line-new" : ""}`;
+        row.className = `flex flex-wrap sm:grid sm:grid-cols-[58px_98px_68px_1fr] gap-x-2 gap-y-0.5 sm:gap-2.5 items-center sm:items-start py-1.5 sm:py-0.5 px-1.5 rounded border-b border-emerald-500/10 sm:border-b-0 ${animate ? "matrix-line-new" : ""}`;
         row.innerHTML = `
-          <span class="wl-seq text-[#00ff66] matrix-glow font-bold tracking-wider tabular-nums">${escapeHtml(l.seqStr)}</span>
-          <span class="text-emerald-400/60 tabular-nums text-[10.5px]">${escapeHtml(l.time)}</span>
-          <span class="px-1 rounded border text-center text-[9.5px] font-bold ${st.modCls}">${escapeHtml(l.mod)}</span>
-          <span class="${st.cls} break-words">${st.sym} ${escapeHtml(l.text)}</span>
+          <span class="wl-seq text-[#00ff66] matrix-glow font-bold tracking-wider tabular-nums shrink-0">${escapeHtml(l.seqStr)}</span>
+          <span class="text-emerald-400/60 tabular-nums text-[10.5px] shrink-0">${escapeHtml(l.time)}</span>
+          <span class="px-1.5 sm:px-1 rounded border text-center text-[9.5px] font-bold shrink-0 ${st.modCls}">${escapeHtml(l.mod)}</span>
+          <span class="${st.cls} break-words w-full sm:w-auto mt-0.5 sm:mt-0">${st.sym} ${escapeHtml(l.text)}</span>
         `;
         if (animate) scrambleSeq(row.querySelector(".wl-seq"), l.seqStr);
         return row;
