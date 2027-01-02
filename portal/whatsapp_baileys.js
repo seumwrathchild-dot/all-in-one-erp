@@ -1396,20 +1396,33 @@ async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
   const buf = Buffer.from(cleanB64, "base64");
   const isPngMagic = buf.length > 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
   const mimetype = (isPng || isPngMagic) ? "image/png" : "image/jpeg";
+  const ext = mimetype === "image/png" ? "png" : "jpg";
   const cleanCaption = String(caption || "").trim();
   let sent;
+  let sendMode = "image";
   try {
     sent = await sock.sendMessage(target, {
       image: buf,
       mimetype,
       caption: cleanCaption,
     });
-  } catch (err) {
-    // Log full Baileys error details for diagnosis
-    const detail = err?.output?.payload?.message || err?.data?.content || err?.message || String(err);
-    const wrapped = new Error(`${detail} [to=${target}, mime=${mimetype}, bytes=${buf.length}]`);
-    wrapped.cause = err;
-    throw wrapped;
+  } catch (imgErr) {
+    console.error("[WA sendWaImage] image send failed, retrying as document:", imgErr?.message || imgErr, imgErr?.output?.payload || "");
+    try {
+      sendMode = "document";
+      sent = await sock.sendMessage(target, {
+        document: buf,
+        mimetype,
+        fileName: `followup-reminder.${ext}`,
+        caption: cleanCaption,
+      });
+    } catch (docErr) {
+      const d1 = imgErr?.output?.payload?.message || imgErr?.message || String(imgErr);
+      const d2 = docErr?.output?.payload?.message || docErr?.message || String(docErr);
+      const wrapped = new Error(`image: ${d1} | doc: ${d2} [to=${target}, mime=${mimetype}, bytes=${buf.length}]`);
+      wrapped.cause = docErr;
+      throw wrapped;
+    }
   }
   const tsSec = Math.floor(Date.now() / 1000);
   try {
