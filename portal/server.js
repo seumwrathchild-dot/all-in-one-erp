@@ -33,6 +33,11 @@ const {
   saveTunnelToken,
   clearTunnelToken,
   getTunnelTokenStatus,
+  decryptOracleCredentialInMemory,
+  decryptWebsCredentialInMemory,
+  decryptGeminiCredentialInMemory,
+  decryptMailCredentialInMemory,
+  decryptVpnCredentialInMemory,
 } = require("./credentials");
 const QRCode = require("qrcode");
 const {
@@ -140,6 +145,7 @@ const {
   saveExcludedGroupJids,
   detectMeetings,
   dismissMeeting,
+  dismissMeetingsBefore,
   buildIcsString,
   addMeetingToOutlook,
   aiExtractMeetingDetails,
@@ -872,6 +878,49 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 500, { ok: false, error: err.message || "QR generation failed." });
     }
   }
+  // Strictly localhost-only: Full Credentials Transfer QR for self-sufficient phone APKs
+  if (url.pathname === "/api/remote/credentials-qr" && req.method === "GET") {
+    if (!isLocalRequest(req)) {
+      return sendJson(res, 403, { ok: false, error: "Full Credentials QR is only available on the PC (localhost)." });
+    }
+    try {
+      const safeDec = (fn) => { try { return fn() || null; } catch { return null; } };
+      const oracle = safeDec(decryptOracleCredentialInMemory);
+      const webs = safeDec(decryptWebsCredentialInMemory);
+      const gemini = safeDec(decryptGeminiCredentialInMemory);
+      const mail = safeDec(decryptMailCredentialInMemory);
+      const vpn = safeDec(decryptVpnCredentialInMemory);
+      const tunnel = getTunnelStatus();
+      const urls = [];
+      if (tunnel?.url) urls.push(tunnel.url);
+      for (const u of getLanUrls(PORT)) urls.push(u);
+      const included = [];
+      const creds = {};
+      if (oracle?.username || oracle?.password) { creds.oracle = { username: oracle.username || "", password: oracle.password || "" }; included.push("Oracle"); }
+      if (webs?.username || webs?.password) { creds.webs = { username: webs.username || "", password: webs.password || "" }; included.push("WEBS/HRMS"); }
+      if (mail?.email || mail?.password) { creds.mail = { url: mail.url || "", email: mail.email || "", username: mail.username || "", password: mail.password || "" }; included.push("Mail EWS"); }
+      if (vpn?.username || vpn?.password) { creds.vpn = { server: vpn.primaryServer || vpn.server || "", backupServer: vpn.backupServer || "", username: vpn.username || "", password: vpn.password || "" }; included.push("VPN"); }
+      if (gemini?.apiKey) { creds.gemini = { apiKey: gemini.apiKey }; included.push("Gemini AI"); }
+      const payloadObj = {
+        type: "walton-erp-full-creds",
+        v: 1,
+        urls,
+        creds,
+        exportedAt: new Date().toISOString(),
+      };
+      const payloadStr = JSON.stringify(payloadObj);
+      const qrDataUrl = await QRCode.toDataURL(payloadStr, {
+        margin: 1,
+        width: 320,
+        errorCorrectionLevel: "L",
+      });
+      logWork("REMOTE", "info", `Full Credentials QR generated on localhost (${included.join(", ") || "no credentials saved"})`);
+      return sendJson(res, 200, { ok: true, qrDataUrl, included, urlCount: urls.length, payloadBytes: payloadStr.length });
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: "Payload too large or QR generation failed: " + (err.message || "error") });
+    }
+  }
+
   if (url.pathname === "/api/remote/setup-qr" && req.method === "GET") {
     try {
       const lan = getLanUrls(PORT);
@@ -2108,8 +2157,8 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === "/api/wa-digest/summary" && req.method === "POST") {
     try {
       const body = await readJsonBody(req);
-      logWork("PULSE", "info", `Generating daily Gemini summary for selected WA groups (${body.dateStr || todayDateStr()})...`);
-      const out = await generateDailyGeminiSummary({ dateStr: body.dateStr || "", force: Boolean(body.force) });
+      logWork("PULSE", "info", `Generating daily Gemini summary (${body.detailMode || "precise"}) for selected WA groups (${body.dateStr || todayDateStr()})...`);
+      const out = await generateDailyGeminiSummary({ dateStr: body.dateStr || "", detailMode: body.detailMode || "precise", force: Boolean(body.force) });
       if (!out.ok) return sendJson(res, 400, out);
       logWork("PULSE", "ok", `Daily WA summary ready (${out.msgCount} msgs across ${out.groupCount} groups)`);
       return sendJson(res, 200, out);
@@ -2139,6 +2188,23 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJsonBody(req);
       return sendJson(res, 200, dismissMeeting(body.id));
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/meetings/dismiss-before" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      let cutoffSec = Number(body.cutoffSec) || 0;
+      if (!cutoffSec && body.beforeDate) {
+        const s = String(body.beforeDate).trim();
+        const iso = /^\d{4}-\d{2}-\d{2}$/.test(s) ? `${s}T00:00:00+06:00` : s;
+        cutoffSec = Math.floor(new Date(iso).getTime() / 1000);
+      }
+      const out = dismissMeetingsBefore(cutoffSec);
+      if (!out.ok) return sendJson(res, 400, out);
+      logWork("SYS", "write", `Closed ${out.closed} older meeting request(s) before ${body.beforeDate || ""}`);
+      return sendJson(res, 200, out);
     } catch (err) {
       return sendJson(res, 400, { ok: false, error: err.message });
     }

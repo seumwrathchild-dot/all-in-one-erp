@@ -179,6 +179,22 @@ function dismissMeeting(id) {
   return { ok: true };
 }
 
+function dismissMeetingsBefore(cutoffSec) {
+  const cutoff = Number(cutoffSec) || 0;
+  if (!cutoff) return { ok: false, error: "Invalid cutoff date." };
+  const all = detectMeetings({ daysBack: 365 }).items;
+  const st = getMeetingState();
+  let closed = 0;
+  for (const m of all) {
+    if ((Number(m.ts) || 0) > 0 && Number(m.ts) < cutoff) {
+      st.dismissed[m.id] = Date.now();
+      closed++;
+    }
+  }
+  saveMeetingState(st);
+  return { ok: true, closed };
+}
+
 function buildIcsString(m) {
   const dt = (iso) => new Date(iso || Date.now()).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
   const esc = (s) => String(s || "").replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
@@ -271,6 +287,7 @@ module.exports = {
   saveExcludedGroupJids,
   detectMeetings,
   dismissMeeting,
+  dismissMeetingsBefore,
   buildIcsString,
   buildGoogleCalendarUrl,
   addMeetingToOutlook,

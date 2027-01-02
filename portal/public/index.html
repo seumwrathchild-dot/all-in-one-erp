@@ -772,13 +772,26 @@
               <a id="remotePulseApkLink" href="/api/remote/pulse-apk" class="px-2.5 py-0.5 rounded border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 font-semibold">Download Pulse AI APK</a>
             </div>
 
-            <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-1">
+            <div id="deviceApprovalPanel" class="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
               <div class="rounded-xl border border-indigo-300 bg-indigo-50/40 p-3 flex items-start gap-3">
                 <img id="phoneSetupQrImg" alt="Phone Setup QR" class="w-28 h-28 rounded-lg border border-indigo-300 bg-white shrink-0" />
                 <div class="min-w-0 space-y-1">
                   <div class="text-[11px] font-bold text-indigo-900">1. Scan Setup QR</div>
                   <div class="text-[10.5px] text-slate-600 leading-snug">Open <strong>Walton ERP</strong> or <strong>Pulse AI</strong> → tap <strong>Scan Setup QR</strong>. Auto-approved on arrival.</div>
                   <div id="phoneSetupQrUrls" class="text-[9.5px] font-mono text-indigo-700 break-all"></div>
+                </div>
+              </div>
+              <div class="rounded-xl border border-amber-300 bg-amber-50/50 p-3 flex items-start gap-3">
+                <div id="credsQrWrap" class="hidden shrink-0">
+                  <img id="phoneCredsQrImg" alt="Full Credentials QR" class="w-28 h-28 rounded-lg border border-amber-400 bg-white" />
+                </div>
+                <div class="min-w-0 space-y-1.5 flex-1">
+                  <div class="text-[11px] font-bold text-amber-950">2. Full Credentials QR (Self-Sufficient)</div>
+                  <div class="text-[10.5px] text-slate-700 leading-snug">Transfers saved Settings credentials (Oracle, WEBS/HRMS, Mail, VPN, Gemini) directly to your phone app so it works standalone.</div>
+                  <div id="credsQrMeta" class="text-[9.5px] font-semibold text-amber-900">PC-only (localhost) · Hidden until revealed. Do not share or screenshot.</div>
+                  <div class="flex flex-wrap gap-1.5">
+                    <button id="btnToggleCredsQr" type="button" class="px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-700 text-white text-[10.5px] font-bold">Reveal Credentials QR</button>
+                  </div>
                 </div>
               </div>
               <div class="rounded-xl border border-slate-300 bg-slate-50/60 p-3 space-y-1.5">
@@ -1223,9 +1236,10 @@
           </div>
           <input id="fuFormId" type="hidden" />
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
-            <div>
-              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Name *</label>
-              <input id="fuFormName" type="text" placeholder="e.g. Md. Mostak Alam Khan" class="w-full bg-white border border-slate-200 rounded px-2 py-1" />
+            <div class="relative">
+              <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">Name * (Phonebook Suggestions)</label>
+              <input id="fuFormName" type="text" autocomplete="off" placeholder="Start typing name, phone, or ID..." class="w-full bg-white border border-slate-200 rounded px-2 py-1" />
+              <div id="fuNameSuggestBox" class="hidden absolute left-0 right-0 top-full mt-1 z-40 max-h-56 overflow-y-auto bg-white border border-indigo-200 rounded-lg shadow-lg divide-y divide-slate-100"></div>
             </div>
             <div>
               <label class="block text-[10px] font-bold uppercase text-slate-500 mb-0.5">WhatsApp Number</label>
@@ -2034,7 +2048,8 @@
             <div class="flex flex-wrap items-center gap-1.5">
               <input id="wdDateInput" type="date" class="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white" />
               <button id="btnWdPickGroups" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">Select Groups</button>
-              <button id="btnWdSummary" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white text-[11px] font-bold">✨ Daily Gemini Summary</button>
+              <button id="btnWdSummaryPrecise" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white text-[11px] font-bold">✨ Precise</button>
+              <button id="btnWdSummaryDetailed" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">📋 Detailed</button>
               <button id="btnWdRegen" type="button" class="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-[11px] font-semibold">↻ Regenerate</button>
             </div>
           </div>
@@ -2077,6 +2092,11 @@
               <p class="text-[11px] text-slate-500">Scans WhatsApp groups (except excluded) &amp; Outlook Mail → add to Outlook or Google Calendar.</p>
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
+              <div class="flex items-center gap-1 px-2 py-1 rounded-lg border border-rose-200 bg-rose-50/70">
+                <span class="text-[10px] font-bold text-rose-800">Before:</span>
+                <input id="mtgCloseBeforeDate" type="date" class="bg-white border border-rose-200 rounded px-1.5 py-0.5 text-[10.5px]" />
+                <button id="btnMtgCloseOlder" type="button" class="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-700 text-white text-[10.5px] font-bold">✓ Close Older</button>
+              </div>
               <button id="btnMtgExclude" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">Excluded Groups (<span id="mtgExclCount">0</span>)</button>
               <button id="btnMtgRefresh" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">↻ Scan Meetings</button>
             </div>
@@ -12968,25 +12988,27 @@
           </div>
         `).join("") || `<div class="p-6 text-center text-xs text-slate-500">No messages on this date for the selected groups.</div>`;
       };
-      const runSummary = async (force) => {
-        const btn = force ? document.getElementById("btnWdRegen") : document.getElementById("btnWdSummary");
+      let lastSummaryMode = "precise";
+      const runSummary = async (detailMode, force) => {
+        lastSummaryMode = detailMode || lastSummaryMode || "precise";
+        const btn = force ? document.getElementById("btnWdRegen") : document.getElementById(lastSummaryMode === "detailed" ? "btnWdSummaryDetailed" : "btnWdSummaryPrecise");
         const card = document.getElementById("wdSummaryCard");
         const bodyEl = document.getElementById("wdSummaryBody");
         const metaEl = document.getElementById("wdSummaryMeta");
         if (btn) { btn.disabled = true; }
         card.classList.remove("hidden");
-        bodyEl.textContent = "Generating daily Gemini summary…";
+        bodyEl.textContent = `Generating ${lastSummaryMode} daily Gemini summary…`;
         try {
           const dateStr = document.getElementById("wdDateInput")?.value || "";
           const res = await fetch("/api/wa-digest/summary", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ dateStr, force }),
+            body: JSON.stringify({ dateStr, detailMode: lastSummaryMode, force }),
           });
           const d = await res.json();
           if (!res.ok || !d.ok) throw new Error(d.error || "Summary failed");
           bodyEl.textContent = d.summary || "No summary returned.";
-          metaEl.textContent = `${d.dateStr} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
+          metaEl.textContent = `${d.dateStr} · ${String(d.detailMode || lastSummaryMode).toUpperCase()} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
         } catch (err) {
           bodyEl.textContent = "Error: " + (err.message || "failed");
         } finally {
@@ -13020,8 +13042,9 @@
         showToast(`Saved ${selectedSet.size} digest group(s)`);
         loadFeed();
       });
-      document.getElementById("btnWdSummary")?.addEventListener("click", () => runSummary(false));
-      document.getElementById("btnWdRegen")?.addEventListener("click", () => runSummary(true));
+      document.getElementById("btnWdSummaryPrecise")?.addEventListener("click", () => runSummary("precise", false));
+      document.getElementById("btnWdSummaryDetailed")?.addEventListener("click", () => runSummary("detailed", false));
+      document.getElementById("btnWdRegen")?.addEventListener("click", () => runSummary(lastSummaryMode, true));
     })();
 
     // 2. Meeting Request Detector (Outlook + Google Calendar)
@@ -13093,6 +13116,22 @@
         renderMeetings();
       };
       document.getElementById("btnMtgRefresh")?.addEventListener("click", window._mtgLoad);
+      document.getElementById("btnMtgCloseOlder")?.addEventListener("click", async () => {
+        const beforeDate = document.getElementById("mtgCloseBeforeDate")?.value || "";
+        if (!beforeDate) { showToast("Pick a cutoff date first"); return; }
+        const res = await fetch("/api/meetings/dismiss-before", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ beforeDate }),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          showToast(`Closed ${d.closed || 0} meeting request(s) before ${beforeDate}`);
+          window._mtgLoad();
+        } else {
+          showToast("Close older failed: " + (d.error || "error"));
+        }
+      });
       document.getElementById("btnMtgExclude")?.addEventListener("click", () => {
         document.getElementById("mtgExcludePanel")?.classList.toggle("hidden");
       });
@@ -13233,6 +13272,93 @@
         await fetch(`/api/contacts?id=${encodeURIComponent(del.dataset.ctdel)}`, { method: "DELETE" });
         showToast("Contact deleted");
         renderContacts();
+      });
+    })();
+
+    // 4. Full Credentials QR toggle (localhost-only)
+    (() => {
+      const btn = document.getElementById("btnToggleCredsQr");
+      const wrap = document.getElementById("credsQrWrap");
+      const img = document.getElementById("phoneCredsQrImg");
+      const meta = document.getElementById("credsQrMeta");
+      let shown = false;
+      btn?.addEventListener("click", async () => {
+        if (shown) {
+          shown = false;
+          wrap?.classList.add("hidden");
+          if (img) img.src = "";
+          btn.textContent = "Reveal Credentials QR";
+          if (meta) meta.textContent = "PC-only (localhost) · Hidden until revealed. Do not share or screenshot.";
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = "Generating…";
+        try {
+          const res = await fetch("/api/remote/credentials-qr", { cache: "no-store" });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || "Unavailable");
+          if (img) img.src = d.qrDataUrl;
+          wrap?.classList.remove("hidden");
+          if (meta) meta.textContent = `Includes: ${(d.included || []).join(", ") || "none"} · ${d.urlCount || 0} server URL(s) · Keep private!`;
+          btn.textContent = "Hide Credentials QR";
+          shown = true;
+        } catch (err) {
+          if (meta) meta.textContent = "✕ " + (err.message || "Failed to generate QR");
+          btn.textContent = "Reveal Credentials QR";
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    })();
+
+    // 5. Add Follow-Up Person — Live Phonebook Autocomplete & Auto-Fill
+    (() => {
+      const nameInput = document.getElementById("fuFormName");
+      const suggestBox = document.getElementById("fuNameSuggestBox");
+      if (!nameInput || !suggestBox) return;
+      let timer = null;
+      let lastResults = [];
+      const hide = () => suggestBox.classList.add("hidden");
+      nameInput.addEventListener("input", () => {
+        clearTimeout(timer);
+        const q = nameInput.value.trim();
+        if (q.length < 2) { hide(); return; }
+        timer = setTimeout(async () => {
+          try {
+            const res = await fetch(`/api/contacts?q=${encodeURIComponent(q)}&limit=8`);
+            const d = await res.json();
+            lastResults = d.ok ? (d.contacts || []) : [];
+            if (!lastResults.length) { hide(); return; }
+            suggestBox.innerHTML = lastResults.map((c, idx) => `
+              <button type="button" data-fupb-idx="${idx}" class="w-full text-left px-2.5 py-2 hover:bg-indigo-50 text-[11px] flex flex-col gap-0.5">
+                <span class="font-bold text-slate-900 truncate">${escapeHtml(c.name)}</span>
+                <span class="text-[10px] text-slate-500 truncate">${escapeHtml([c.phone, c.email, c.org].filter(Boolean).join(" · ") || c.source)}</span>
+              </button>
+            `).join("");
+            suggestBox.classList.remove("hidden");
+          } catch { hide(); }
+        }, 180);
+      });
+      suggestBox.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-fupb-idx]");
+        if (!btn) return;
+        const c = lastResults[Number(btn.dataset.fupbIdx)];
+        if (!c) return;
+        nameInput.value = c.name || "";
+        const wpEl = document.getElementById("fuFormWp");
+        const emEl = document.getElementById("fuFormEmail");
+        const rlEl = document.getElementById("fuFormRole");
+        const idEl = document.getElementById("fuFormEmpId");
+        if (wpEl && c.phone) wpEl.value = c.phone;
+        if (emEl && c.email) emEl.value = c.email;
+        if (rlEl && c.org) rlEl.value = c.org;
+        const idMatch = `${c.name || ""} ${c.notes || ""}`.match(/\((\d{4,6})\)/);
+        if (idEl && idMatch) idEl.value = idMatch[1];
+        hide();
+        showToast(`Auto-filled from phonebook: ${c.name}`);
+      });
+      document.addEventListener("click", (e) => {
+        if (!nameInput.contains(e.target) && !suggestBox.contains(e.target)) hide();
       });
     })();
   </script>

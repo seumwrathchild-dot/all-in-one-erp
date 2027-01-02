@@ -108,13 +108,14 @@ function getCachedSummaries() {
   return safeReadJson(SUMMARIES_FILE, {});
 }
 
-async function generateDailyGeminiSummary({ dateStr = "", force = false } = {}) {
+async function generateDailyGeminiSummary({ dateStr = "", detailMode = "precise", force = false } = {}) {
   const { dateStr: targetDate, startSec, endSec } = dateBoundsSec(dateStr);
+  const mode = String(detailMode || "precise").toLowerCase() === "detailed" ? "detailed" : "precise";
   const selected = getSelectedGroupJids();
   if (!selected.length) {
     return { ok: false, error: "No WhatsApp groups selected yet. Check at least one group above." };
   }
-  const cacheKey = `${targetDate}::${selected.slice().sort().join(",")}`;
+  const cacheKey = `${targetDate}::${mode}::${selected.slice().sort().join(",")}`;
   const cache = getCachedSummaries();
   if (!force && cache[cacheKey]) {
     return { ok: true, cached: true, ...cache[cacheKey] };
@@ -173,13 +174,18 @@ async function generateDailyGeminiSummary({ dateStr = "", force = false } = {}) 
   const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey });
 
+  const modeInstruction = mode === "detailed"
+    ? `Give a **DETAILED** report: include full context, key quotes/numbers/SR codes/deadlines, who raised each issue, who needs to reply, and thorough per-group breakdowns.`
+    : `Give a **PRECISE** executive brief: ultra-short, punchy bullet points only (max 1 line per bullet, no fluff).`;
+
   const prompt = [
-    `You are an executive assistant for Walton ERP operations. Summarize these WhatsApp group discussions for ${targetDate} concisely and clearly (English, keeping Bangla names/quotes intact where helpful).`,
+    `You are an executive assistant for Walton ERP operations. Summarize these WhatsApp group discussions for ${targetDate} (English, keeping Bangla names/quotes intact where helpful).`,
+    modeInstruction,
     `Return clean Markdown with these exact sections:`,
-    `1. **Executive Overview** (3-4 tight bullets)`,
-    `2. **Action Items & Owners** (bulleted list, flag anything pending/overdue)`,
-    `3. **Urgent / Escalations** (bulleted list or "None")`,
-    `4. **Per-Group Highlights** (1-2 bullets per active group)`,
+    `1. **Executive Overview**`,
+    `2. **Action Items & Owners**`,
+    `3. **Urgent / Escalations** (or "None")`,
+    `4. **Per-Group Highlights**`,
     ``,
     sections.join("\n\n").slice(0, 28000),
   ].join("\n");
@@ -192,6 +198,7 @@ async function generateDailyGeminiSummary({ dateStr = "", force = false } = {}) 
 
   const entry = {
     dateStr: targetDate,
+    detailMode: mode,
     groupCount: selected.length,
     msgCount: totalMsgs,
     model: "gemini-3.5-flash-lite",
