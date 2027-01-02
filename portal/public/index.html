@@ -222,6 +222,28 @@
     #panel-pulse.pulse-dark .pulse-prose code:not(pre code) { background: rgba(255, 255, 255, 0.12); color: #c7d2fe; }
     #panel-pulse.pulse-dark .pulse-prose th, #panel-pulse.pulse-dark .pulse-prose td { border-color: #334155; }
     #panel-pulse.pulse-dark .pulse-prose th { background: #1e293b; }
+    @media (max-width: 767px) {
+      #panel-pulse .pulse-shell { min-height: 0 !important; }
+      #pulseSidebar {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        z-index: 40;
+        width: 268px !important;
+        max-width: 82vw;
+        box-shadow: 10px 0 30px rgba(15, 23, 42, 0.22);
+        transition: transform 0.2s ease;
+      }
+      #pulseSidebar.pulse-collapsed {
+        display: flex !important;
+        transform: translateX(-105%);
+        pointer-events: none;
+      }
+      #pulseMobileBackdrop.show {
+        display: block;
+      }
+    }
     #panel-pulse.pulse-dark .pulse-stream-cursor::after { background: #818cf8; }
     #panel-pulse.pulse-dark #pulsePromptInput { color: #f8fafc; }
     #panel-pulse.pulse-dark #pulsePromptInput::placeholder { color: #64748b; }
@@ -725,6 +747,7 @@
       <!-- PULSE AI (Gemini-Powered ERP Chatbot) -->
       <section id="panel-pulse" class="hidden">
         <div class="pulse-shell h-[calc(100vh-118px)] min-h-[540px] rounded-2xl border shadow-soft overflow-hidden flex relative">
+          <div id="pulseMobileBackdrop" class="hidden fixed md:hidden inset-0 z-30 bg-slate-900/40"></div>
           <!-- History Sidebar -->
           <aside id="pulseSidebar" class="pulse-aside w-[250px] shrink-0 border-r flex flex-col">
             <div class="flex items-center justify-between h-12 px-3 border-b border-stone-200/70">
@@ -814,9 +837,10 @@
               </div>
 
               <div class="flex items-center gap-1 shrink-0">
-                <button id="pulseErpCtxToggle" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold border border-sage-600/30 bg-sage-50 text-sage-700 transition-colors" title="Include live read-only ERP data snapshot in Gemini prompts">
-                  <span class="w-1.5 h-1.5 rounded-full bg-sage-600"></span>
-                  <span>ERP Context: ON</span>
+                <button id="pulseErpCtxToggle" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-semibold border border-sage-600/30 bg-sage-50 text-sage-700 transition-colors whitespace-nowrap" title="Include live read-only ERP data snapshot in Gemini prompts">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sage-600 shrink-0"></span>
+                  <span class="hidden sm:inline">ERP Context: ON</span>
+                  <span class="sm:hidden">ERP</span>
                 </button>
                 <button id="pulseExportBtn" type="button" class="pulse-btn-hover p-1.5 rounded-lg pulse-muted transition-colors" title="Export chat as Markdown">
                   <i data-lucide="download" class="w-3.5 h-3.5"></i>
@@ -10228,16 +10252,26 @@
     const btnGeminiClearEl = document.getElementById("btnGeminiCredClear");
     if (btnGeminiClearEl) btnGeminiClearEl.addEventListener("click", clearGeminiKey);
 
-    // Wire Pulse Controls
+    // Wire Pulse Controls (responsive slide-over sidebar on mobile)
     const pulseCloseSb = document.getElementById("pulseCloseSidebarBtn");
     const pulseOpenSb = document.getElementById("pulseOpenSidebarBtn");
-    if (pulseCloseSb) pulseCloseSb.addEventListener("click", () => {
-      document.getElementById("pulseSidebar")?.classList.add("pulse-collapsed");
-      pulseOpenSb?.classList.remove("hidden");
-    });
-    if (pulseOpenSb) pulseOpenSb.addEventListener("click", () => {
-      document.getElementById("pulseSidebar")?.classList.remove("pulse-collapsed");
-      pulseOpenSb.classList.add("hidden");
+    const pulseMobileBackdrop = document.getElementById("pulseMobileBackdrop");
+    const setPulseSidebarOpen = (open) => {
+      const sb = document.getElementById("pulseSidebar");
+      if (!sb) return;
+      sb.classList.toggle("pulse-collapsed", !open);
+      pulseOpenSb?.classList.toggle("hidden", open);
+      if (pulseMobileBackdrop) {
+        pulseMobileBackdrop.classList.toggle("show", open && window.innerWidth < 768);
+        pulseMobileBackdrop.classList.toggle("hidden", !(open && window.innerWidth < 768));
+      }
+    };
+    if (window.innerWidth < 768) setPulseSidebarOpen(false);
+    if (pulseCloseSb) pulseCloseSb.addEventListener("click", () => setPulseSidebarOpen(false));
+    if (pulseOpenSb) pulseOpenSb.addEventListener("click", () => setPulseSidebarOpen(true));
+    if (pulseMobileBackdrop) pulseMobileBackdrop.addEventListener("click", () => setPulseSidebarOpen(false));
+    document.getElementById("pulseChatList")?.addEventListener("click", () => {
+      if (window.innerWidth < 768) setTimeout(() => setPulseSidebarOpen(false), 60);
     });
 
     const pulseNewChatBtn = document.getElementById("pulseNewChatBtn");
@@ -10248,6 +10282,7 @@
         pulseState.chats = d.chats;
         pulseState.activeChatId = d.activeChatId;
         renderPulseAll();
+        if (window.innerWidth < 768) setPulseSidebarOpen(false);
         document.getElementById("pulsePromptInput")?.focus();
       }
     });
@@ -10818,7 +10853,8 @@
       const mainEl = document.querySelector("#appContent > main");
       if (mainEl) mainEl.className = "flex-1 p-0";
       const ps = document.querySelector("#panel-pulse .pulse-shell");
-      if (ps) { ps.classList.remove("h-[calc(100vh-118px)]", "min-h-[540px]", "rounded-2xl"); ps.classList.add("h-screen", "rounded-none", "border-0"); }
+      if (ps) { ps.classList.remove("h-[calc(100vh-118px)]", "min-h-[540px]", "rounded-2xl"); ps.classList.add("h-[100dvh]", "rounded-none", "border-0"); }
+      if (window.innerWidth < 768) setPulseSidebarOpen(false);
       syncVisiblePanel();
     }
 

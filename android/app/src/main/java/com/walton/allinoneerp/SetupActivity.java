@@ -19,6 +19,11 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.journeyapps.barcodescanner.ScanContract;
 import com.journeyapps.barcodescanner.ScanOptions;
@@ -85,6 +90,19 @@ public class SetupActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_setup);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat setupInsetsCtrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (setupInsetsCtrl != null) {
+            setupInsetsCtrl.setAppearanceLightStatusBars(true);
+            setupInsetsCtrl.setAppearanceLightNavigationBars(true);
+        }
+        View setupRoot = findViewById(android.R.id.content);
+        ViewCompat.setOnApplyWindowInsetsListener(setupRoot, (v, windowInsets) -> {
+            Insets sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            v.setPadding(sysBars.left, sysBars.top, sysBars.right, Math.max(sysBars.bottom, ime.bottom));
+            return WindowInsetsCompat.CONSUMED;
+        });
 
         TextView setupTitle = findViewById(R.id.setupTitle);
         setupTitle.setText(BuildConfig.TOP_TITLE);

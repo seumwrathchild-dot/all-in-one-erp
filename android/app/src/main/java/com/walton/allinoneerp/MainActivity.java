@@ -25,6 +25,11 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
 
 public class MainActivity extends AppCompatActivity {
@@ -74,7 +79,27 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_main);
-        findViewById(R.id.topBar).setBackgroundColor(android.graphics.Color.parseColor(BuildConfig.THEME_HEX));
+        int themeColor = android.graphics.Color.parseColor(BuildConfig.THEME_HEX);
+        View mainRoot = findViewById(R.id.mainRoot);
+        View topBar = findViewById(R.id.topBar);
+        topBar.setBackgroundColor(themeColor);
+        getWindow().setStatusBarColor(themeColor);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat insetsCtrl = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (insetsCtrl != null) {
+            insetsCtrl.setAppearanceLightStatusBars(false);
+            insetsCtrl.setAppearanceLightNavigationBars(true);
+        }
+        final int pad6 = Math.round(6 * getResources().getDisplayMetrics().density);
+        final int pad12 = Math.round(12 * getResources().getDisplayMetrics().density);
+        final int pad8 = Math.round(8 * getResources().getDisplayMetrics().density);
+        ViewCompat.setOnApplyWindowInsetsListener(mainRoot, (v, windowInsets) -> {
+            Insets sysBars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            topBar.setPadding(pad12 + sysBars.left, pad6 + sysBars.top, pad8 + sysBars.right, pad6);
+            v.setPadding(0, 0, 0, Math.max(sysBars.bottom, ime.bottom));
+            return WindowInsetsCompat.CONSUMED;
+        });
         TextView titleTxt = findViewById(R.id.titleTxt);
         titleTxt.setText(BuildConfig.TOP_TITLE);
         webView = findViewById(R.id.webView);
