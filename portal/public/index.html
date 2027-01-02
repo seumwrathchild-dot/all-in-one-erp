@@ -2023,6 +2023,124 @@
         </div>
       </section>
 
+      <!-- SELECTED WHATSAPP GROUPS + DAILY GEMINI SUMMARY -->
+      <section id="panel-wa-digest" class="hidden space-y-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-soft space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Selected WhatsApp Groups &amp; Daily AI Summary</h2>
+              <p class="text-[11px] text-slate-500">Pick the groups you want to monitor daily and generate a Gemini executive summary.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <input id="wdDateInput" type="date" class="border border-slate-300 rounded-lg px-2 py-1 text-[11px] bg-white" />
+              <button id="btnWdPickGroups" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">Select Groups</button>
+              <button id="btnWdSummary" type="button" class="px-3 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white text-[11px] font-bold">✨ Daily Gemini Summary</button>
+              <button id="btnWdRegen" type="button" class="px-2.5 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-[11px] font-semibold">↻ Regenerate</button>
+            </div>
+          </div>
+
+          <div id="wdGroupPicker" class="hidden border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <input id="wdGroupSearch" type="text" placeholder="Filter WhatsApp groups..." class="flex-1 min-w-[180px] border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" />
+              <div class="flex items-center gap-1.5">
+                <span id="wdSelectedBadge" class="text-[11px] font-semibold text-emerald-700">0 selected</span>
+                <button id="btnWdSaveGroups" type="button" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Save Groups</button>
+              </div>
+            </div>
+            <div id="wdGroupList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-60 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <div id="wdSummaryCard" class="hidden bg-white border border-violet-200 rounded-xl p-3.5 shadow-soft space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-violet-100 pb-2">
+            <div class="text-xs font-bold text-violet-900">✨ Daily Gemini Summary</div>
+            <div id="wdSummaryMeta" class="text-[10.5px] text-slate-500"></div>
+          </div>
+          <div id="wdSummaryBody" class="text-xs text-slate-800 whitespace-pre-wrap leading-relaxed"></div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-soft">
+          <div class="px-3.5 py-2 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-bold text-slate-800">Messages from Selected Groups</span>
+            <span id="wdFeedCount" class="text-[11px] text-slate-500">0 messages</span>
+          </div>
+          <div id="wdFeedList" class="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto"></div>
+        </div>
+      </section>
+
+      <!-- MEETING REQUEST DETECTOR (OUTLOOK + GOOGLE CALENDAR) -->
+      <section id="panel-meetings" class="hidden space-y-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-soft space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Meeting Request Detector</h2>
+              <p class="text-[11px] text-slate-500">Scans WhatsApp groups (except excluded) &amp; Outlook Mail → add to Outlook or Google Calendar.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button id="btnMtgExclude" type="button" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700">Excluded Groups (<span id="mtgExclCount">0</span>)</button>
+              <button id="btnMtgRefresh" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold">↻ Scan Meetings</button>
+            </div>
+          </div>
+
+          <div id="mtgExcludePanel" class="hidden border border-slate-200 rounded-xl p-3 bg-slate-50 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <input id="mtgExcludeSearch" type="text" placeholder="Search groups to exclude..." class="flex-1 min-w-[180px] border border-slate-300 rounded-lg px-2.5 py-1 text-xs bg-white" />
+              <button id="btnMtgSaveExcl" type="button" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold">Save Exclusions</button>
+            </div>
+            <div id="mtgExcludeList" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 max-h-56 overflow-y-auto"></div>
+          </div>
+        </div>
+
+        <div id="mtgList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- GOOGLE CONTACTS MANAGER -->
+      <section id="panel-contacts" class="hidden space-y-3">
+        <div class="bg-white border border-slate-200 rounded-xl p-3 sm:p-4 shadow-soft space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-bold text-slate-900">Google Contacts &amp; Unified Phonebook</h2>
+              <p id="ctStatsTxt" class="text-[11px] text-slate-500">Loading contacts…</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <input id="ctSearch" type="text" placeholder="Search name, phone, email, ID..." class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white w-52 max-w-full" />
+              <button id="btnCtAdd" type="button" class="px-2.5 py-1.5 rounded-lg bg-sage-600 hover:bg-sage-700 text-white text-[11px] font-bold">+ Add</button>
+              <label class="px-2.5 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 text-[11px] font-semibold cursor-pointer">
+                Import CSV
+                <input id="ctCsvFile" type="file" accept=".csv,text/csv" class="hidden" />
+              </label>
+              <a href="/api/contacts/export-csv" class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold">Export CSV</a>
+            </div>
+          </div>
+
+          <div id="ctAddBox" class="hidden border border-slate-200 rounded-xl p-3 bg-slate-50 grid grid-cols-1 sm:grid-cols-5 gap-2">
+            <input id="ctName" type="text" placeholder="Full name *" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <input id="ctPhone" type="text" placeholder="Phone (+8801...)" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <input id="ctEmail" type="email" placeholder="Email" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <input id="ctOrg" type="text" placeholder="Dept / Org" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white" />
+            <button id="btnCtSave" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">Save Contact</button>
+          </div>
+        </div>
+
+        <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-soft">
+          <div class="overflow-x-auto max-h-[65vh]">
+            <table class="w-full text-left border-collapse text-xs min-w-[640px]">
+              <thead class="bg-slate-50 sticky top-0 border-b border-slate-200 text-[10px] font-bold uppercase text-slate-500">
+                <tr>
+                  <th class="px-3 py-2">Name</th>
+                  <th class="px-3 py-2">Phone</th>
+                  <th class="px-3 py-2">Email</th>
+                  <th class="px-3 py-2">Org / Notes</th>
+                  <th class="px-3 py-2">Source</th>
+                  <th class="px-3 py-2 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="ctTableBody" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- PLACEHOLDER FOR NEXT PANELS -->
       <section id="panel-placeholder" class="hidden">
         <div class="bg-white border border-slate-200 rounded-lg p-6 max-w-xl">
@@ -2262,6 +2380,9 @@
       { id: "others", label: "WhatsApp", ready: true, group: "Messages", icon: "message-circle" },
       { id: "mail", label: "Mail", ready: true, group: "Messages", icon: "mail" },
       { id: "follow-up", label: "Follow-Up", ready: true, group: "Messages", icon: "user-check" },
+      { id: "wa-digest", label: "Group Digest", ready: true, group: "Messages", icon: "sparkles" },
+      { id: "meetings", label: "Meetings", ready: true, group: "Messages", icon: "calendar" },
+      { id: "contacts", label: "Contacts", ready: true, group: "Operations", icon: "contact" },
       { id: "global-approval", label: "Global Approval", ready: true, group: "Approvals", icon: "shield-check" },
       { id: "hrms", label: "HRMS Approval", ready: true, group: "Approvals", icon: "users" },
       { id: "discount", label: "Discount", ready: true, group: "Approvals", icon: "percent" },
@@ -3505,6 +3626,9 @@
       const isTf = state.activeTab === "task-flow";
       const isPq = state.activeTab === "product-quality";
       const isWl = state.activeTab === "work-log";
+      const isWd = state.activeTab === "wa-digest";
+      const isMtg = state.activeTab === "meetings";
+      const isCt = state.activeTab === "contacts";
       const homePanel = document.getElementById("panel-home");
       if (homePanel) homePanel.classList.toggle("hidden", !isHome);
       const settingsPanel = document.getElementById("panel-settings");
@@ -3526,7 +3650,13 @@
       document.getElementById("panel-product-quality").classList.toggle("hidden", !isPq);
       const wlPanel = document.getElementById("panel-work-log");
       if (wlPanel) wlPanel.classList.toggle("hidden", !isWl);
-      document.getElementById("panel-placeholder").classList.toggle("hidden", isHome || isSettings || isPulse || isTop || isOthers || isMail || isFu || isGa || isHrms || isDisc || isOra || isMo || isTf || isPq || isWl);
+      const wdPanel = document.getElementById("panel-wa-digest");
+      if (wdPanel) wdPanel.classList.toggle("hidden", !isWd);
+      const mtgPanel = document.getElementById("panel-meetings");
+      if (mtgPanel) mtgPanel.classList.toggle("hidden", !isMtg);
+      const ctPanel = document.getElementById("panel-contacts");
+      if (ctPanel) ctPanel.classList.toggle("hidden", !isCt);
+      document.getElementById("panel-placeholder").classList.toggle("hidden", isHome || isSettings || isPulse || isTop || isOthers || isMail || isFu || isGa || isHrms || isDisc || isOra || isMo || isTf || isPq || isWl || isWd || isMtg || isCt);
       const titleEl = document.getElementById("headerTitle");
       if (isHome) titleEl.textContent = "Overview — Home";
       else if (isSettings) {
@@ -3537,6 +3667,9 @@
       }
       else if (isPulse) titleEl.textContent = "Pulse AI — Gemini ERP Assistant";
       else if (isWl) titleEl.textContent = "Work Log — Matrix Live Stream";
+      else if (isWd) titleEl.textContent = "Selected WA Groups & Daily AI Summary";
+      else if (isMtg) titleEl.textContent = "Meeting Requests — Outlook & Google Calendar";
+      else if (isCt) titleEl.textContent = "Google Contacts & Unified Phonebook";
       else if (isTop) titleEl.textContent = "Top Tier Command View";
       else if (isOthers) titleEl.textContent = "WhatsApp — Group Tags & 1:1 Chats";
       else if (isMail) titleEl.textContent = "Mail — Outlook Inbox (seum16271@waltonbd.com)";
@@ -8109,6 +8242,9 @@
       if (tabId === "home") renderHome();
       if (tabId === "pulse") renderPulseAll();
       if (tabId === "work-log" && typeof window._wlOnShow === "function") window._wlOnShow();
+      if (tabId === "wa-digest" && typeof window._wdLoad === "function") window._wdLoad();
+      if (tabId === "meetings" && typeof window._mtgLoad === "function") window._mtgLoad();
+      if (tabId === "contacts" && typeof window._ctLoad === "function") window._ctLoad();
     }
 
     const DEFAULT_SUPPORTING_LINKS = [
@@ -12778,6 +12914,326 @@
         };
       };
       connectSse();
+    })();
+  </script>
+
+  <script>
+    // 1. Selected WhatsApp Groups Follow-Up + Daily Gemini Summary
+    (() => {
+      let allGroups = [];
+      let selectedSet = new Set();
+      const renderGroups = () => {
+        const q = (document.getElementById("wdGroupSearch")?.value || "").trim().toLowerCase();
+        const box = document.getElementById("wdGroupList");
+        const badge = document.getElementById("wdSelectedBadge");
+        if (badge) badge.textContent = `${selectedSet.size} selected`;
+        if (!box) return;
+        const rows = allGroups.filter(g => !q || String(g.name || "").toLowerCase().includes(q));
+        box.innerHTML = rows.slice(0, 180).map(g => `
+          <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg border ${selectedSet.has(g.jid) ? "border-emerald-300 bg-emerald-50" : "border-slate-200 bg-white"} text-[11px] cursor-pointer">
+            <input type="checkbox" class="wd-grp-chk" data-jid="${escapeHtml(g.jid)}" ${selectedSet.has(g.jid) ? "checked" : ""} />
+            <span class="truncate flex-1 font-medium text-slate-800">${escapeHtml(g.name)}</span>
+            <span class="text-[9.5px] text-slate-400 shrink-0">${g.msgCount}</span>
+          </label>
+        `).join("") || `<div class="text-xs text-slate-500 p-2">No groups matched.</div>`;
+        box.querySelectorAll(".wd-grp-chk").forEach(cb => {
+          cb.onchange = () => {
+            if (cb.checked) selectedSet.add(cb.dataset.jid);
+            else selectedSet.delete(cb.dataset.jid);
+            if (badge) badge.textContent = `${selectedSet.size} selected`;
+          };
+        });
+      };
+      const loadFeed = async () => {
+        const dateStr = document.getElementById("wdDateInput")?.value || "";
+        const res = await fetch(`/api/wa-digest/feed?date=${encodeURIComponent(dateStr)}`);
+        const d = await res.json();
+        if (!d.ok) return;
+        const dateEl = document.getElementById("wdDateInput");
+        if (dateEl && !dateEl.value && d.today) dateEl.value = d.today;
+        document.getElementById("wdFeedCount").textContent = `${d.totalMatched || 0} message(s) across ${d.selectedCount || 0} selected group(s)`;
+        const listEl = document.getElementById("wdFeedList");
+        if (!listEl) return;
+        if (!d.selectedCount) {
+          listEl.innerHTML = `<div class="p-6 text-center text-xs text-slate-500">Click <strong>Select Groups</strong> above to pick the WhatsApp groups you want to follow daily.</div>`;
+          return;
+        }
+        listEl.innerHTML = (d.items || []).map(it => `
+          <div class="px-3.5 py-2.5 space-y-0.5 hover:bg-slate-50">
+            <div class="flex flex-wrap items-center justify-between gap-2 text-[10.5px]">
+              <span class="font-bold text-emerald-800">${escapeHtml(it.groupName)} <span class="text-slate-400 font-normal">·</span> <span class="text-slate-700">${escapeHtml(it.sender)}</span></span>
+              <span class="text-slate-400 font-mono">${escapeHtml(it.time)}</span>
+            </div>
+            <div class="text-xs text-slate-800 whitespace-pre-wrap break-words">${escapeHtml(it.text)}</div>
+          </div>
+        `).join("") || `<div class="p-6 text-center text-xs text-slate-500">No messages on this date for the selected groups.</div>`;
+      };
+      const runSummary = async (force) => {
+        const btn = force ? document.getElementById("btnWdRegen") : document.getElementById("btnWdSummary");
+        const card = document.getElementById("wdSummaryCard");
+        const bodyEl = document.getElementById("wdSummaryBody");
+        const metaEl = document.getElementById("wdSummaryMeta");
+        if (btn) { btn.disabled = true; }
+        card.classList.remove("hidden");
+        bodyEl.textContent = "Generating daily Gemini summary…";
+        try {
+          const dateStr = document.getElementById("wdDateInput")?.value || "";
+          const res = await fetch("/api/wa-digest/summary", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ dateStr, force }),
+          });
+          const d = await res.json();
+          if (!res.ok || !d.ok) throw new Error(d.error || "Summary failed");
+          bodyEl.textContent = d.summary || "No summary returned.";
+          metaEl.textContent = `${d.dateStr} · ${d.msgCount} msgs · ${d.groupCount} groups · ${d.cached ? "Cached" : "Fresh"}`;
+        } catch (err) {
+          bodyEl.textContent = "Error: " + (err.message || "failed");
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      };
+      window._wdLoad = async () => {
+        const res = await fetch("/api/wa-digest/groups");
+        const d = await res.json();
+        if (d.ok) {
+          allGroups = d.groups || [];
+          selectedSet = new Set(d.selectedJids || []);
+          const dateEl = document.getElementById("wdDateInput");
+          if (dateEl && !dateEl.value && d.today) dateEl.value = d.today;
+          renderGroups();
+        }
+        await loadFeed();
+      };
+      document.getElementById("btnWdPickGroups")?.addEventListener("click", () => {
+        document.getElementById("wdGroupPicker")?.classList.toggle("hidden");
+      });
+      document.getElementById("wdGroupSearch")?.addEventListener("input", renderGroups);
+      document.getElementById("wdDateInput")?.addEventListener("change", loadFeed);
+      document.getElementById("btnWdSaveGroups")?.addEventListener("click", async () => {
+        await fetch("/api/wa-digest/groups", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jids: [...selectedSet] }),
+        });
+        document.getElementById("wdGroupPicker")?.classList.add("hidden");
+        showToast(`Saved ${selectedSet.size} digest group(s)`);
+        loadFeed();
+      });
+      document.getElementById("btnWdSummary")?.addEventListener("click", () => runSummary(false));
+      document.getElementById("btnWdRegen")?.addEventListener("click", () => runSummary(true));
+    })();
+
+    // 2. Meeting Request Detector (Outlook + Google Calendar)
+    (() => {
+      let mtgGroups = [];
+      let exclSet = new Set();
+      let currentItems = [];
+      const renderExcl = () => {
+        const q = (document.getElementById("mtgExcludeSearch")?.value || "").trim().toLowerCase();
+        const box = document.getElementById("mtgExcludeList");
+        const cnt = document.getElementById("mtgExclCount");
+        if (cnt) cnt.textContent = exclSet.size;
+        if (!box) return;
+        const rows = mtgGroups.filter(g => !q || String(g.name || "").toLowerCase().includes(q));
+        box.innerHTML = rows.slice(0, 180).map(g => `
+          <label class="flex items-center gap-2 px-2 py-1.5 rounded-lg border ${exclSet.has(g.jid) ? "border-rose-300 bg-rose-50" : "border-slate-200 bg-white"} text-[11px] cursor-pointer">
+            <input type="checkbox" class="mtg-ex-chk" data-jid="${escapeHtml(g.jid)}" ${exclSet.has(g.jid) ? "checked" : ""} />
+            <span class="truncate flex-1">${escapeHtml(g.name)}</span>
+          </label>
+        `).join("");
+        box.querySelectorAll(".mtg-ex-chk").forEach(cb => {
+          cb.onchange = () => {
+            if (cb.checked) exclSet.add(cb.dataset.jid);
+            else exclSet.delete(cb.dataset.jid);
+            if (cnt) cnt.textContent = exclSet.size;
+          };
+        });
+      };
+      const renderMeetings = () => {
+        const wrap = document.getElementById("mtgList");
+        if (!wrap) return;
+        if (!currentItems.length) {
+          wrap.innerHTML = `<div class="bg-white border border-slate-200 rounded-xl p-6 text-center text-xs text-slate-500">No meeting requests detected in the last 14 days.</div>`;
+          return;
+        }
+        wrap.innerHTML = currentItems.map(m => `
+          <div class="bg-white border ${m.addedOutlook ? "border-emerald-300" : "border-slate-200"} rounded-xl p-3.5 shadow-soft space-y-2">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5 text-[10px] mb-1">
+                  <span class="px-1.5 py-0.5 rounded font-bold uppercase ${m.channel === "wp" ? "bg-emerald-50 text-emerald-700 border border-emerald-200" : "bg-blue-50 text-blue-700 border border-blue-200"}">${m.channel === "wp" ? "WHATSAPP" : "OUTLOOK MAIL"}</span>
+                  <span class="font-semibold text-slate-700">${escapeHtml(m.sourceLabel)}</span>
+                  <span class="text-slate-400">· ${escapeHtml(m.sender)} · ${escapeHtml(m.timeLabel)}</span>
+                  ${m.addedOutlook ? `<span class="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">✓ In Outlook</span>` : ""}
+                </div>
+                <div class="text-sm font-bold text-slate-900">${escapeHtml(m.title)}</div>
+                <div class="text-xs text-slate-600 mt-0.5 whitespace-pre-wrap break-words line-clamp-3">${escapeHtml(m.text)}</div>
+                ${m.meetUrl ? `<a href="${escapeHtml(m.meetUrl)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] font-semibold text-indigo-700 hover:underline">${escapeHtml(m.meetUrl)}</a>` : ""}
+              </div>
+              <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                <button type="button" data-mtgact="ai" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-[10.5px] font-semibold">✨ AI Time</button>
+                <button type="button" data-mtgact="outlook" data-id="${escapeHtml(m.id)}" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10.5px] font-bold">Outlook Cal</button>
+                <a href="${escapeHtml(m.googleCalendarUrl)}" target="_blank" rel="noopener" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[10.5px] font-bold">Google Cal</a>
+                <a href="/api/meetings/ics?id=${encodeURIComponent(m.id)}" class="px-2 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[10.5px] font-semibold">.ics</a>
+                <button type="button" data-mtgact="dismiss" data-id="${escapeHtml(m.id)}" class="px-2 py-1 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10.5px] font-semibold">✕</button>
+              </div>
+            </div>
+          </div>
+        `).join("");
+      };
+      window._mtgLoad = async () => {
+        const res = await fetch("/api/meetings");
+        const d = await res.json();
+        if (!d.ok) return;
+        currentItems = d.items || [];
+        mtgGroups = d.groups || [];
+        exclSet = new Set(d.excludedJids || []);
+        renderExcl();
+        renderMeetings();
+      };
+      document.getElementById("btnMtgRefresh")?.addEventListener("click", window._mtgLoad);
+      document.getElementById("btnMtgExclude")?.addEventListener("click", () => {
+        document.getElementById("mtgExcludePanel")?.classList.toggle("hidden");
+      });
+      document.getElementById("mtgExcludeSearch")?.addEventListener("input", renderExcl);
+      document.getElementById("btnMtgSaveExcl")?.addEventListener("click", async () => {
+        await fetch("/api/meetings/excluded-groups", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ jids: [...exclSet] }),
+        });
+        document.getElementById("mtgExcludePanel")?.classList.add("hidden");
+        showToast(`Excluded ${exclSet.size} group(s) from meeting scan`);
+        window._mtgLoad();
+      });
+      document.getElementById("mtgList")?.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-mtgact]");
+        if (!btn) return;
+        const act = btn.dataset.mtgact;
+        const id = btn.dataset.id;
+        const meeting = currentItems.find(x => x.id === id);
+        if (!meeting) return;
+        if (act === "dismiss") {
+          await fetch("/api/meetings/dismiss", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+          currentItems = currentItems.filter(x => x.id !== id);
+          renderMeetings();
+          return;
+        }
+        if (act === "outlook") {
+          btn.disabled = true;
+          btn.textContent = "Adding…";
+          try {
+            const res = await fetch("/api/meetings/add-outlook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ meeting }) });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || "Failed");
+            meeting.addedOutlook = true;
+            showToast("Added to Outlook Calendar!");
+            renderMeetings();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "Outlook Cal";
+            showToast("Outlook error: " + (err.message || "failed"));
+          }
+        }
+        if (act === "ai") {
+          btn.disabled = true;
+          btn.textContent = "AI…";
+          try {
+            const res = await fetch("/api/meetings/ai-extract", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ meeting }) });
+            const d = await res.json();
+            if (!res.ok || !d.ok) throw new Error(d.error || "Failed");
+            Object.assign(meeting, d);
+            showToast("Extracted exact meeting time with Gemini!");
+            renderMeetings();
+          } catch (err) {
+            btn.disabled = false;
+            btn.textContent = "✨ AI Time";
+            showToast("AI error: " + (err.message || "failed"));
+          }
+        }
+      });
+    })();
+
+    // 3. Google Contacts Manager
+    (() => {
+      const renderContacts = async () => {
+        const q = (document.getElementById("ctSearch")?.value || "").trim();
+        const res = await fetch(`/api/contacts?q=${encodeURIComponent(q)}&limit=150`);
+        const d = await res.json();
+        if (!d.ok) return;
+        const s = d.stats || {};
+        const statsEl = document.getElementById("ctStatsTxt");
+        if (statsEl) statsEl.textContent = `${s.total || 0} total contacts · ${s.googleCsvCount || 0} Google Master CSV · ${s.customCount || 0} custom · Showing ${d.contacts?.length || 0} of ${d.filteredTotal || 0}`;
+        const tbody = document.getElementById("ctTableBody");
+        if (!tbody) return;
+        tbody.innerHTML = (d.contacts || []).map(c => `
+          <tr class="hover:bg-slate-50">
+            <td class="px-3 py-2 font-semibold text-slate-900">${escapeHtml(c.name)}</td>
+            <td class="px-3 py-2 font-mono text-slate-700">${escapeHtml(c.phone || "—")}</td>
+            <td class="px-3 py-2 text-slate-600">${escapeHtml(c.email || "—")}</td>
+            <td class="px-3 py-2 text-slate-500">${escapeHtml([c.org, c.notes].filter(Boolean).join(" · ") || "—")}</td>
+            <td class="px-3 py-2"><span class="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-slate-100 text-slate-700">${escapeHtml(c.source || "")}</span></td>
+            <td class="px-3 py-2 text-right">${String(c.id || "").startsWith("cust-") || String(c.id || "").startsWith("imp-") ? `<button type="button" data-ctdel="${escapeHtml(c.id)}" class="px-2 py-0.5 rounded border border-rose-200 bg-rose-50 text-rose-700 text-[10px] font-semibold">Delete</button>` : ""}</td>
+          </tr>
+        `).join("") || `<tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">No contacts matched.</td></tr>`;
+      };
+      window._ctLoad = renderContacts;
+      let ctTimer = null;
+      document.getElementById("ctSearch")?.addEventListener("input", () => {
+        clearTimeout(ctTimer);
+        ctTimer = setTimeout(renderContacts, 220);
+      });
+      document.getElementById("btnCtAdd")?.addEventListener("click", () => {
+        document.getElementById("ctAddBox")?.classList.toggle("hidden");
+      });
+      document.getElementById("btnCtSave")?.addEventListener("click", async () => {
+        const name = document.getElementById("ctName").value.trim();
+        const phone = document.getElementById("ctPhone").value.trim();
+        const email = document.getElementById("ctEmail").value.trim();
+        const org = document.getElementById("ctOrg").value.trim();
+        if (!name && !phone) { showToast("Enter name or phone"); return; }
+        const res = await fetch("/api/contacts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, phone, email, org }),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          document.getElementById("ctName").value = "";
+          document.getElementById("ctPhone").value = "";
+          document.getElementById("ctEmail").value = "";
+          document.getElementById("ctOrg").value = "";
+          document.getElementById("ctAddBox")?.classList.add("hidden");
+          showToast("Contact saved & synced to live phonebook!");
+          renderContacts();
+        }
+      });
+      document.getElementById("ctCsvFile")?.addEventListener("change", async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        const csv = await f.text();
+        const res = await fetch("/api/contacts/import-csv", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ csv }),
+        });
+        const d = await res.json();
+        if (d.ok) {
+          showToast(`Imported ${d.imported} contact(s) into live phonebook!`);
+          renderContacts();
+        } else {
+          showToast("Import failed: " + (d.error || "error"));
+        }
+        e.target.value = "";
+      });
+      document.getElementById("ctTableBody")?.addEventListener("click", async (e) => {
+        const del = e.target.closest("[data-ctdel]");
+        if (!del) return;
+        await fetch(`/api/contacts?id=${encodeURIComponent(del.dataset.ctdel)}`, { method: "DELETE" });
+        showToast("Contact deleted");
+        renderContacts();
+      });
     })();
   </script>
 </body>

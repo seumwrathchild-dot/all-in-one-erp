@@ -1,0 +1,214 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { decryptGeminiCredentialInMemory } = require("./credentials");
+
+const DATA_DIR = path.join(__dirname, "data");
+const WA_STORE_FILE = path.join(DATA_DIR, "wa_store.json");
+const SELECTED_FILE = path.join(DATA_DIR, "wa_digest_groups.json");
+const SUMMARIES_FILE = path.join(DATA_DIR, "wa_daily_summaries.json");
+
+function safeReadJson(filePath, fallback) {
+  try {
+    if (!fs.existsSync(filePath)) return fallback;
+    return JSON.parse(fs.readFileSync(filePath, "utf8"));
+  } catch {
+    return fallback;
+  }
+}
+
+function safeWriteJson(filePath, data) {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify(data, null, 2), "utf8");
+}
+
+function getSelectedGroupJids() {
+  const data = safeReadJson(SELECTED_FILE, { jids: [] });
+  return Array.isArray(data?.jids) ? data.jids.filter(Boolean) : [];
+}
+
+function saveSelectedGroupJids(jids) {
+  const clean = [...new Set((Array.isArray(jids) ? jids : []).map((j) => String(j || "").trim()).filter((j) => j.endsWith("@g.us")))];
+  safeWriteJson(SELECTED_FILE, { jids: clean, updatedAt: new Date().toISOString() });
+  return clean;
+}
+
+function listAvailableWaGroups() {
+  const store = safeReadJson(WA_STORE_FILE, { chats: {}, groupNames: {} });
+  const selected = new Set(getSelectedGroupJids());
+  const groups = [];
+  for (const [jid, c] of Object.entries(store.chats || {})) {
+    if (!jid.endsWith("@g.us")) continue;
+    const msgs = Array.isArray(c.messages) ? c.messages : [];
+    const lastTs = msgs.length ? Number(msgs[msgs.length - 1].ts) || Number(c.ts) || 0 : Number(c.ts) || 0;
+    groups.push({
+      jid,
+      name: (store.groupNames && store.groupNames[jid]) || c.name || jid,
+      msgCount: msgs.length,
+      lastTs,
+      selected: selected.has(jid),
+    });
+  }
+  groups.sort((a, b) => (b.lastTs || 0) - (a.lastTs || 0));
+  return groups;
+}
+
+function todayDateStr() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function dateBoundsSec(dateStr) {
+  const target = /^\d{4}-\d{2}-\d{2}$/.test(String(dateStr || "")) ? dateStr : todayDateStr();
+  // Local Bangladesh time (+06:00)
+  const startMs = new Date(`${target}T00:00:00+06:00`).getTime();
+  return {
+    dateStr: target,
+    startSec: Math.floor(startMs / 1000),
+    endSec: Math.floor(startMs / 1000) + 86400,
+  };
+}
+
+function getSelectedGroupFeed({ dateStr = "", jid = "", limit = 150 } = {}) {
+  const store = safeReadJson(WA_STORE_FILE, { chats: {}, groupNames: {} });
+  const selected = getSelectedGroupJids();
+  const targetJids = jid ? [jid] : selected;
+  const bounds = dateStr ? dateBoundsSec(dateStr) : null;
+  const items = [];
+  for (const gJid of targetJids) {
+    const c = (store.chats || {})[gJid];
+    if (!c) continue;
+    const gName = (store.groupNames && store.groupNames[gJid]) || c.name || gJid;
+    for (const h of Array.isArray(c.messages) ? c.messages : []) {
+      const ts = Number(h.ts) || 0;
+      if (bounds && (ts < bounds.startSec || ts >= bounds.endSec)) continue;
+      items.push({
+        id: h.id || `${gJid}-${ts}`,
+        groupJid: gJid,
+        groupName: gName,
+        sender: h.fromMe ? "You" : (h.sender || "Group member"),
+        text: String(h.text || "").trim(),
+        ts,
+        time: ts ? new Date(ts * 1000).toLocaleString("en-US", { hour12: true, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "",
+        fromMe: Boolean(h.fromMe),
+      });
+    }
+  }
+  items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+  return {
+    selectedCount: selected.length,
+    totalMatched: items.length,
+    items: items.slice(0, Math.min(500, Math.max(10, Number(limit) || 150))),
+  };
+}
+
+function getCachedSummaries() {
+  return safeReadJson(SUMMARIES_FILE, {});
+}
+
+async function generateDailyGeminiSummary({ dateStr = "", force = false } = {}) {
+  const { dateStr: targetDate, startSec, endSec } = dateBoundsSec(dateStr);
+  const selected = getSelectedGroupJids();
+  if (!selected.length) {
+    return { ok: false, error: "No WhatsApp groups selected yet. Check at least one group above." };
+  }
+  const cacheKey = `${targetDate}::${selected.slice().sort().join(",")}`;
+  const cache = getCachedSummaries();
+  if (!force && cache[cacheKey]) {
+    return { ok: true, cached: true, ...cache[cacheKey] };
+  }
+
+  const store = safeReadJson(WA_STORE_FILE, { chats: {}, groupNames: {} });
+  const sections = [];
+  let totalMsgs = 0;
+  for (const gJid of selected) {
+    const c = (store.chats || {})[gJid];
+    if (!c) continue;
+    const gName = (store.groupNames && store.groupNames[gJid]) || c.name || gJid;
+    const dayMsgs = (Array.isArray(c.messages) ? c.messages : [])
+      .filter((h) => {
+        const ts = Number(h.ts) || 0;
+        return ts >= startSec && ts < endSec && String(h.text || "").trim();
+      })
+      .slice(-80);
+    if (!dayMsgs.length) continue;
+    totalMsgs += dayMsgs.length;
+    const lines = dayMsgs.map((h) => {
+      const t = new Date((Number(h.ts) || 0) * 1000).toLocaleTimeString("en-US", { hour12: true, hour: "2-digit", minute: "2-digit" });
+      const who = h.fromMe ? "You" : (String(h.sender || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "") || "Member");
+      return `[${t}] ${who}: ${String(h.text || "").replace(/\s+/g, " ").slice(0, 260)}`;
+    });
+    sections.push(`### Group: ${gName} (${dayMsgs.length} msgs)\n${lines.join("\n")}`);
+  }
+
+  if (!totalMsgs) {
+    // Fall back to latest 40 msgs across selected groups if selected date has none
+    const fallbackNote = `No messages found on ${targetDate} in the ${selected.length} selected group(s). Showing latest available summary instead.`;
+    for (const gJid of selected) {
+      const c = (store.chats || {})[gJid];
+      if (!c) continue;
+      const gName = (store.groupNames && store.groupNames[gJid]) || c.name || gJid;
+      const recent = (Array.isArray(c.messages) ? c.messages : []).filter((h) => String(h.text || "").trim()).slice(-20);
+      if (!recent.length) continue;
+      totalMsgs += recent.length;
+      const lines = recent.map((h) => {
+        const t = new Date((Number(h.ts) || 0) * 1000).toLocaleString("en-US", { hour12: true, month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+        const who = h.fromMe ? "You" : (String(h.sender || "").replace(/\s*\(\+\d{10,}\)\s*$/g, "") || "Member");
+        return `[${t}] ${who}: ${String(h.text || "").replace(/\s+/g, " ").slice(0, 240)}`;
+      });
+      sections.push(`### Group: ${gName} (latest ${recent.length} msgs)\n${lines.join("\n")}`);
+    }
+    if (!totalMsgs) {
+      return { ok: false, error: `No messages found in the ${selected.length} selected group(s).` };
+    }
+    sections.unshift(`NOTE: ${fallbackNote}`);
+  }
+
+  const { apiKey } = decryptGeminiCredentialInMemory();
+  if (!apiKey) {
+    return { ok: false, error: "Gemini API key is not configured in Settings." };
+  }
+  const { GoogleGenAI } = await import("@google/genai");
+  const ai = new GoogleGenAI({ apiKey });
+
+  const prompt = [
+    `You are an executive assistant for Walton ERP operations. Summarize these WhatsApp group discussions for ${targetDate} concisely and clearly (English, keeping Bangla names/quotes intact where helpful).`,
+    `Return clean Markdown with these exact sections:`,
+    `1. **Executive Overview** (3-4 tight bullets)`,
+    `2. **Action Items & Owners** (bulleted list, flag anything pending/overdue)`,
+    `3. **Urgent / Escalations** (bulleted list or "None")`,
+    `4. **Per-Group Highlights** (1-2 bullets per active group)`,
+    ``,
+    sections.join("\n\n").slice(0, 28000),
+  ].join("\n");
+
+  const resp = await ai.interactions.create({
+    model: "gemini-3.5-flash-lite",
+    input: prompt,
+    store: false,
+  });
+
+  const entry = {
+    dateStr: targetDate,
+    groupCount: selected.length,
+    msgCount: totalMsgs,
+    model: "gemini-3.5-flash-lite",
+    summary: String(resp?.output_text || "").trim() || "No summary returned.",
+    generatedAt: new Date().toISOString(),
+  };
+  cache[cacheKey] = entry;
+  safeWriteJson(SUMMARIES_FILE, cache);
+  return { ok: true, cached: false, ...entry };
+}
+
+module.exports = {
+  getSelectedGroupJids,
+  saveSelectedGroupJids,
+  listAvailableWaGroups,
+  getSelectedGroupFeed,
+  getCachedSummaries,
+  generateDailyGeminiSummary,
+  todayDateStr,
+};

@@ -126,6 +126,31 @@ const {
   searchWhatsAppMessages,
   deepAiCheckWhatsApp,
 } = require("./wa_search");
+const {
+  getSelectedGroupJids,
+  saveSelectedGroupJids,
+  listAvailableWaGroups,
+  getSelectedGroupFeed,
+  getCachedSummaries,
+  generateDailyGeminiSummary,
+  todayDateStr,
+} = require("./wa_groups_digest");
+const {
+  getExcludedGroupJids,
+  saveExcludedGroupJids,
+  detectMeetings,
+  dismissMeeting,
+  buildIcsString,
+  addMeetingToOutlook,
+  aiExtractMeetingDetails,
+} = require("./meeting_detector");
+const {
+  listAllContacts,
+  upsertCustomContact,
+  deleteCustomContact,
+  importContactsCsv,
+  exportContactsCsv,
+} = require("./google_contacts");
 const { execFile } = require("node:child_process");
 const crypto = require("node:crypto");
 const PDF_CACHE_DIR = path.join(__dirname, "data", "pdf_cache");
@@ -2057,6 +2082,145 @@ const server = http.createServer(async (req, res) => {
       if (!res.writableEnded) res.end();
     }
     return;
+  }
+
+  // Selected WhatsApp Groups Follow-Up + Daily Gemini Summary
+  if (url.pathname === "/api/wa-digest/groups" && req.method === "GET") {
+    return sendJson(res, 200, { ok: true, groups: listAvailableWaGroups(), selectedJids: getSelectedGroupJids(), today: todayDateStr() });
+  }
+  if (url.pathname === "/api/wa-digest/groups" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const saved = saveSelectedGroupJids(body.jids || []);
+      logWork("WA", "write", `Updated selected digest groups (${saved.length} group(s))`);
+      return sendJson(res, 200, { ok: true, selectedJids: saved, groups: listAvailableWaGroups() });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/wa-digest/feed" && req.method === "GET") {
+    const dateStr = url.searchParams.get("date") || "";
+    const jid = url.searchParams.get("jid") || "";
+    const limit = Number(url.searchParams.get("limit")) || 150;
+    const feed = getSelectedGroupFeed({ dateStr, jid, limit });
+    return sendJson(res, 200, { ok: true, ...feed, summaries: getCachedSummaries(), today: todayDateStr() });
+  }
+  if (url.pathname === "/api/wa-digest/summary" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      logWork("PULSE", "info", `Generating daily Gemini summary for selected WA groups (${body.dateStr || todayDateStr()})...`);
+      const out = await generateDailyGeminiSummary({ dateStr: body.dateStr || "", force: Boolean(body.force) });
+      if (!out.ok) return sendJson(res, 400, out);
+      logWork("PULSE", "ok", `Daily WA summary ready (${out.msgCount} msgs across ${out.groupCount} groups)`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      logWork("PULSE", "err", `Daily WA summary failed: ${err.message}`);
+      return sendJson(res, 500, { ok: false, error: err.message || "Summary failed." });
+    }
+  }
+
+  // Meeting Request Detector (WA groups w/ exclusion list + Mail -> Outlook & Google Calendar)
+  if (url.pathname === "/api/meetings" && req.method === "GET") {
+    const daysBack = Number(url.searchParams.get("days")) || 14;
+    const data = detectMeetings({ daysBack });
+    return sendJson(res, 200, { ok: true, ...data, excludedJids: getExcludedGroupJids(), groups: listAvailableWaGroups() });
+  }
+  if (url.pathname === "/api/meetings/excluded-groups" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const saved = saveExcludedGroupJids(body.jids || []);
+      logWork("SYS", "write", `Updated meeting detector excluded groups (${saved.length})`);
+      return sendJson(res, 200, { ok: true, excludedJids: saved });
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/meetings/dismiss" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      return sendJson(res, 200, dismissMeeting(body.id));
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/meetings/add-outlook" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      logWork("MAIL", "info", `Adding meeting to Outlook Calendar: "${(body.meeting?.title || "").slice(0, 50)}"`);
+      const out = await addMeetingToOutlook(body.meeting || {});
+      logWork("MAIL", "write", `✓ Added meeting to Outlook Calendar`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      logWork("MAIL", "err", `Outlook Calendar add failed: ${err.message}`);
+      return sendJson(res, 500, { ok: false, error: err.message || "Outlook COM failed." });
+    }
+  }
+  if (url.pathname === "/api/meetings/ai-extract" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const out = await aiExtractMeetingDetails(body.meeting || {});
+      logWork("PULSE", "ok", `AI extracted meeting: "${(out.title || "").slice(0, 50)}"`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 500, { ok: false, error: err.message || "AI extract failed." });
+    }
+  }
+  if (url.pathname === "/api/meetings/ics" && req.method === "GET") {
+    const id = url.searchParams.get("id") || "";
+    const all = detectMeetings({ daysBack: 60 }).items;
+    const found = all.find((x) => x.id === id);
+    if (!found) { res.writeHead(404); return res.end("Meeting not found"); }
+    const ics = buildIcsString(found);
+    res.writeHead(200, {
+      "Content-Type": "text/calendar; charset=utf-8",
+      "Content-Disposition": `attachment; filename="meeting-${Date.now()}.ics"`,
+    });
+    return res.end(ics);
+  }
+
+  // Google Contacts Full Access (Master CSV + Custom + Live Phonebook Resolver)
+  if (url.pathname === "/api/contacts" && req.method === "GET") {
+    const q = url.searchParams.get("q") || "";
+    const limit = Number(url.searchParams.get("limit")) || 150;
+    const offset = Number(url.searchParams.get("offset")) || 0;
+    return sendJson(res, 200, { ok: true, ...listAllContacts({ q, limit, offset }) });
+  }
+  if (url.pathname === "/api/contacts" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req);
+      const out = upsertCustomContact(body);
+      logWork("SYS", "write", `Saved contact: ${out.contact.name} (${out.contact.phone})`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/contacts" && req.method === "DELETE") {
+    try {
+      const id = url.searchParams.get("id") || "";
+      const out = deleteCustomContact(id);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/contacts/import-csv" && req.method === "POST") {
+    try {
+      const body = await readJsonBody(req, 10_000_000);
+      const out = importContactsCsv(body.csv || "");
+      logWork("SYS", "write", `Imported ${out.imported} Google contact(s) into live phonebook`);
+      return sendJson(res, 200, out);
+    } catch (err) {
+      return sendJson(res, 400, { ok: false, error: err.message });
+    }
+  }
+  if (url.pathname === "/api/contacts/export-csv" && req.method === "GET") {
+    const csv = exportContactsCsv();
+    res.writeHead(200, {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": 'attachment; filename="walton-erp-contacts.csv"',
+    });
+    return res.end(csv);
   }
 
   // WhatsApp Prior-Discussion Search & AI Deep Check (Discount / Global Approval / Move Order)
