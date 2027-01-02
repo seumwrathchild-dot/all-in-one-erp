@@ -11563,7 +11563,7 @@
         ctx.fillStyle = "#B91C1C";
         ctx.font = "bold 19px 'Inter', 'Segoe UI', 'Nirmala UI', Arial, sans-serif";
         ctx.fillText(pokeCaption, pad, by + bh + 44);
-        const dataUrl = canvas.toDataURL("image/png");
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
 
         // Open inline Poke Preview Modal (no blocked browser confirm())
         let modal = document.getElementById("pokePreviewModal");

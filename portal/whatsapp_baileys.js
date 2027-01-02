@@ -1389,15 +1389,28 @@ async function sendWaImage(jidOrPhone, imageBase64, caption = "") {
     throw new Error("WhatsApp (Baileys) is not connected right now.");
   }
   const target = normalizeWaTargetJid(jidOrPhone);
-  const cleanB64 = String(imageBase64 || "").replace(/^data:image\/[a-zA-Z+]+;base64,/, "").trim();
+  const rawStr = String(imageBase64 || "").trim();
+  const isPng = /^data:image\/png/i.test(rawStr);
+  const cleanB64 = rawStr.replace(/^data:image\/[a-zA-Z+]+;base64,/, "").trim();
   if (!cleanB64) throw new Error("Screenshot image data is empty.");
   const buf = Buffer.from(cleanB64, "base64");
+  const isPngMagic = buf.length > 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  const mimetype = (isPng || isPngMagic) ? "image/png" : "image/jpeg";
   const cleanCaption = String(caption || "").trim();
-  const sent = await sock.sendMessage(target, {
-    image: buf,
-    mimetype: "image/png",
-    caption: cleanCaption,
-  });
+  let sent;
+  try {
+    sent = await sock.sendMessage(target, {
+      image: buf,
+      mimetype,
+      caption: cleanCaption,
+    });
+  } catch (err) {
+    // Log full Baileys error details for diagnosis
+    const detail = err?.output?.payload?.message || err?.data?.content || err?.message || String(err);
+    const wrapped = new Error(`${detail} [to=${target}, mime=${mimetype}, bytes=${buf.length}]`);
+    wrapped.cause = err;
+    throw wrapped;
+  }
   const tsSec = Math.floor(Date.now() / 1000);
   try {
     if (!store.chats) store.chats = {};
